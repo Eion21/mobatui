@@ -111,12 +111,75 @@ func TestFiltroAceptaTeclasDeAtajo(t *testing.T) {
 }
 
 // TestFiltroConTodasLasLetras: ningún campeón/héroe debe quedar
-// inalcanzable tecleando.
+// inalcanzable tecleando (incluyendo q, m, v, V, s, g y e), ni tampoco
+// deben dispararse salir, monitor o descarte de aviso en la lista.
 func TestFiltroConTodasLasLetras(t *testing.T) {
-	for _, r := range "abcdfghijklmnoprstuvwxyz" {
-		if reservedRunes[r] {
-			t.Errorf("la letra %q no puede iniciar un filtro", r)
-		}
+	s := loadOffline(t, model.GameLoL)
+	keys := []string{}
+	for r := 'a'; r <= 'z'; r++ {
+		keys = append(keys, string(r))
+	}
+	keys = append(keys, "V")
+
+	for _, k := range keys {
+		t.Run(k, func(t *testing.T) {
+			app := NewApp(testLoader(t))
+			app.cfg.MonitorOff = true
+			app.update = &UpdateInfo{
+				Version: "9.9.9",
+				URL:     "https://github.com/Eion21/mobatui/releases/tag/v9.9.9",
+			}
+			m, _ := app.Update(sessionLoadedMsg{game: model.GameLoL, session: s})
+			app = m.(App)
+
+			m, cmd := app.Update(keyMsg(k))
+			app = m.(App)
+			if cmd != nil {
+				t.Errorf("la tecla %q devolvió un comando inesperado (posible quit/toast): %T", k, cmd)
+			}
+			if app.screen != screenList {
+				t.Errorf("la tecla %q cambió de pantalla a %v", k, app.screen)
+			}
+			if !app.list.FilterActive() {
+				t.Errorf("la tecla %q no activó el filtro", k)
+			}
+			if app.list.filterBuf != k {
+				t.Errorf("filterBuf = %q, se esperaba %q", app.list.filterBuf, k)
+			}
+			if !app.cfg.MonitorOff {
+				t.Errorf("la tecla %q activó el monitor en lugar de filtrar", k)
+			}
+			if app.update == nil {
+				t.Errorf("la tecla %q descartó el aviso de versión en lugar de filtrar", k)
+			}
+		})
+	}
+}
+
+// TestFiltroConEspacioYPuntuacion: nombres como "Lee Sin" o "Kai'Sa"
+// deben poder escribirse en el filtro activo.
+func TestFiltroConEspacioYPuntuacion(t *testing.T) {
+	s := loadOffline(t, model.GameLoL)
+	app := NewApp(testLoader(t))
+	m, _ := app.Update(sessionLoadedMsg{game: model.GameLoL, session: s})
+	app = m.(App)
+
+	for _, ch := range "lee sin" {
+		m, _ = app.Update(keyMsg(string(ch)))
+		app = m.(App)
+	}
+	if app.list.filterBuf != "lee sin" {
+		t.Fatalf("filterBuf = %q, se esperaba %q", app.list.filterBuf, "lee sin")
+	}
+	if sel := app.list.SelectedChampion(); sel == nil || sel.Name != "Lee Sin" {
+		t.Errorf("filtro 'lee sin' no dejó a Lee Sin: %+v", sel)
+	}
+	for _, ch := range "'.-" {
+		m, _ = app.Update(keyMsg(string(ch)))
+		app = m.(App)
+	}
+	if want := "lee sin'.-"; app.list.filterBuf != want {
+		t.Errorf("filterBuf tras puntuación = %q, se esperaba %q", app.list.filterBuf, want)
 	}
 }
 
@@ -161,7 +224,7 @@ func TestClicEnPestanaYTarjeta(t *testing.T) {
 
 func TestConfigRestauraSeleccion(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "config.json")
-	t.Setenv("BUILDS_CONFIG", p)
+	t.Setenv("MOBATUI_CONFIG", p)
 	cfg := config.Config{LastGame: "deadlock", LastChampion: "Haze", SortMode: 0}
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)
@@ -175,6 +238,27 @@ func TestConfigRestauraSeleccion(t *testing.T) {
 	app = m.(App)
 	if sel := app.list.SelectedChampion(); sel == nil || sel.Key != "Haze" {
 		t.Errorf("cursor = %+v, se esperaba Haze", sel)
+	}
+}
+
+func TestBrandingMOBATUI(t *testing.T) {
+	s := loadOffline(t, model.GameLoL)
+	app := NewApp(testLoader(t))
+	app.session = s
+	app.status = "Cargando..."
+
+	views := map[string]string{
+		"pickView":    app.pickView(),
+		"loadingView": app.loadingView(),
+		"header":      app.header(),
+	}
+	for name, out := range views {
+		if !strings.Contains(out, "MOBA TUI") {
+			t.Errorf("%s no muestra %q: %q", name, "MOBA TUI", out)
+		}
+		if strings.Contains(out, "BUILDS") {
+			t.Errorf("%s conserva marca antigua %q: %q", name, "BUILDS", out)
+		}
 	}
 }
 

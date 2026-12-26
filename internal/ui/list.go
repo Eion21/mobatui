@@ -99,15 +99,10 @@ func newBuildList() buildList {
 	// El filtro lo lleva buildList (escribir = filtrar): la tecla `/`
 	// de bubbles abriría un segundo modo de filtrado que pelea con él.
 	l.KeyMap.Filter.SetEnabled(false)
+	// La salida la gestiona App: bubbles/list no debe emitir tea.Quit al
+	// pulsar `q` o `esc` (rompería la búsqueda de Qiyana/Quinn).
+	l.DisableQuitKeybindings()
 	return buildList{Model: l}
-}
-
-// reservedRunes: teclas con función propia en la lista que no deben
-// arrancar el filtro al escribir. Solo `q`, para que nadie quede
-// atrapado sin salir; el resto de letras escribe. `esc` y `tab` no son
-// letras, así que no colisionan.
-var reservedRunes = map[rune]bool{
-	'q': true, // salir
 }
 
 func newListDelegate() list.DefaultDelegate {
@@ -245,14 +240,13 @@ func (bl buildList) FilterActive() bool {
 func (bl buildList) Update(msg tea.Msg) (buildList, tea.Cmd) {
 	if km, ok := msg.(tea.KeyMsg); ok {
 		s := km.String()
+		rs := []rune(s)
 		switch bl.FilterState() {
 		case list.Unfiltered:
-			if len(s) == 1 {
-				if r := []rune(s)[0]; unicode.IsLetter(r) && !reservedRunes[unicode.ToLower(r)] {
-					bl.filterBuf = s
-					bl.Model.SetFilterText(s)
-					return bl, nil
-				}
+			if len(rs) == 1 && unicode.IsLetter(rs[0]) {
+				bl.filterBuf = s
+				bl.Model.SetFilterText(s)
+				return bl, nil
 			}
 		case list.FilterApplied:
 			switch {
@@ -261,8 +255,8 @@ func (bl buildList) Update(msg tea.Msg) (buildList, tea.Cmd) {
 				bl.Model.ResetFilter()
 				return bl, nil
 			case s == "backspace":
-				if rs := []rune(bl.filterBuf); len(rs) > 0 {
-					bl.filterBuf = string(rs[:len(rs)-1])
+				if buf := []rune(bl.filterBuf); len(buf) > 0 {
+					bl.filterBuf = string(buf[:len(buf)-1])
 				}
 				if bl.filterBuf == "" {
 					bl.Model.ResetFilter()
@@ -270,7 +264,7 @@ func (bl buildList) Update(msg tea.Msg) (buildList, tea.Cmd) {
 					bl.Model.SetFilterText(bl.filterBuf)
 				}
 				return bl, nil
-			case len(s) == 1 && (unicode.IsLetter([]rune(s)[0]) || unicode.IsDigit([]rune(s)[0])):
+			case len(rs) == 1 && (unicode.IsLetter(rs[0]) || unicode.IsDigit(rs[0]) || rs[0] == ' ' || rs[0] == '\'' || rs[0] == '.' || rs[0] == '-'):
 				bl.filterBuf += s
 				bl.Model.SetFilterText(bl.filterBuf)
 				return bl, nil

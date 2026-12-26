@@ -24,9 +24,13 @@ type Config struct {
 	UpdateCheckOff bool `json:"update_check_off"`
 }
 
-// path devuelve la ruta del archivo de configuración. BUILDS_CONFIG
-// la sustituye (tests y -config en el futuro).
+// path devuelve la ruta del archivo de configuración. MOBATUI_CONFIG
+// la sustituye; BUILDS_CONFIG se mantiene como respaldo por
+// compatibilidad (tests y scripts antiguos).
 func path() (string, error) {
+	if p := os.Getenv("MOBATUI_CONFIG"); p != "" {
+		return p, nil
+	}
 	if p := os.Getenv("BUILDS_CONFIG"); p != "" {
 		return p, nil
 	}

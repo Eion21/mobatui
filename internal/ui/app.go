@@ -836,17 +836,18 @@ var (
 	keyTabLol = key.NewBinding(
 		key.WithKeys("tab", "1", "2", "3", "4", "5", "6", "7"),
 		key.WithHelp("tab/1-7", "pestaña"))
-	keyRole    = key.NewBinding(key.WithKeys("r", "R", "[", "]"), key.WithHelp("r/R", "rol"))
-	keyArt     = key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "retrato"))
-	keyHelp    = key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "ayuda"))
-	keyBack    = key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "volver"))
-	keyGame    = key.NewBinding(key.WithKeys("g"), key.WithHelp("g", "juego"))
-	keyReload  = key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "recargar"))
-	keyQuit    = key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "salir"))
-	keyMonitor = key.NewBinding(key.WithKeys("m"), key.WithHelp("m", "monitor de juegos"))
-	keySort    = key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "orden"))
-	keyPick    = key.NewBinding(key.WithKeys("left", "right", "up", "down"), key.WithHelp("←→", "elegir"))
-	keyListNav = key.NewBinding(key.WithKeys("up", "down"), key.WithHelp("↑↓", "navegar"))
+	keyRole     = key.NewBinding(key.WithKeys("r", "R", "[", "]"), key.WithHelp("r/R", "rol"))
+	keyArt      = key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "retrato"))
+	keyHelp     = key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "ayuda"))
+	keyBack     = key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "volver"))
+	keyGame     = key.NewBinding(key.WithKeys("g"), key.WithHelp("g", "juego"))
+	keyReload   = key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "recargar"))
+	keyQuit     = key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "salir"))
+	keyQuitList = key.NewBinding(key.WithKeys("ctrl+c"), key.WithHelp("ctrl+c", "salir"))
+	keyMonitor  = key.NewBinding(key.WithKeys("m"), key.WithHelp("m", "monitor de juegos"))
+	keySort     = key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "orden"))
+	keyPick     = key.NewBinding(key.WithKeys("left", "right", "up", "down"), key.WithHelp("←→", "elegir"))
+	keyListNav  = key.NewBinding(key.WithKeys("up", "down"), key.WithHelp("↑↓", "navegar"))
 	// M conmuta el inventario de BOTTOM antes/después de la misión.
 	keyMission = key.NewBinding(key.WithKeys("M"), key.WithHelp("M", "misión"))
 )
@@ -858,7 +859,7 @@ func (a App) shortHelp() []key.Binding {
 	case screenPick:
 		return []key.Binding{keyPick, keyOpen, keyMonitor, keyHelp, keyQuit}
 	case screenList:
-		return []key.Binding{keyListNav, keyDetail, keyFilter, keyMonitor, keySort, keyGame, keyHelp, keyQuit}
+		return []key.Binding{keyListNav, keyDetail, keyFilter, keySort, keyBack, keyHelp, keyQuitList}
 	case screenDetail:
 		tabKey := keyTab
 		if a.detail.session != nil && a.detail.session.Game == model.GameLoL {
@@ -1230,7 +1231,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		switch m.String() {
 		case "m":
-			if a.screen == screenPick || a.screen == screenList {
+			if a.screen == screenPick {
 				a.cfg.MonitorOff = !a.cfg.MonitorOff
 				a.cfg.Save()
 				if a.cfg.MonitorOff {
@@ -1242,10 +1243,10 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		case "v":
 			// Aviso de versión: "v" abre el release (si hay enlace
-			// validado) y lo descarta. Es una tecla libre en todas las
-			// pantallas; "esc" se reserva para navegar/volver y "u" ya
-			// pliega mejoras en Deadlock.
-			if a.update != nil {
+			// validado) y lo descarta. Es una tecla libre fuera de la
+			// lista de búsqueda; "esc" se reserva para navegar/volver y
+			// "u" ya pliega mejoras en Deadlock.
+			if a.update != nil && a.screen != screenList {
 				url := a.update.URL
 				a.update = nil
 				if url != "" {
@@ -1259,7 +1260,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "V":
 			// Mayúscula: descarta sin abrir nada (útil cuando el
 			// navegador no está disponible).
-			if a.update != nil {
+			if a.update != nil && a.screen != screenList {
 				a.update = nil
 				return a, toastCmd("Aviso descartado")
 			}
@@ -1560,13 +1561,13 @@ func (a App) pickView() string {
 		}
 	}
 	return stPanel.Render(
-		stLogo.Render("BUILDS") + " " + stSubtitle.Render("liga de builds en tu terminal") + "\n\n" +
+		stLogo.Render("MOBA TUI") + " " + stSubtitle.Render("builds y estadísticas en tu terminal") + "\n\n" +
 			strings.Join(rows, "\n") + "\n\n" +
 			stHelp.Render("? todos los atajos · enter abre el seleccionado · m monitor: ") + mon + det)
 }
 
 func (a App) loadingView() string {
-	body := stLogo.Render("BUILDS") + " " + stSubtitle.Render("liga de builds en tu terminal") + "\n\n" +
+	body := stLogo.Render("MOBA TUI") + " " + stSubtitle.Render("builds y estadísticas en tu terminal") + "\n\n" +
 		a.spinner.View() + " " + a.status
 	if bar := a.progressBar(); bar != "" {
 		body += "\n\n" + bar
@@ -1592,7 +1593,7 @@ func (a App) progressBar() string {
 
 func (a App) header() string {
 	g := a.session.Game.DisplayName()
-	return stLogo.Render("◈ BUILDS") + " " +
+	return stLogo.Render("◈ MOBA TUI") + " " +
 		stTitle.Render("· "+g) + " " +
 		stDim.Render("─ datos depurados por score de Wilson")
 }
@@ -1605,7 +1606,7 @@ func (a App) listMeta() string {
 	vis, total := a.list.Counts()
 	meta := stDim.Render(fmt.Sprintf("   %d de %d · Orden: ", vis, total)) +
 		stValue.Render(SortModes[a.list.sortMode]) +
-		stDim.Render(" (s)")
+		stDim.Render(" (tab)")
 	return meta
 }
 
@@ -1624,7 +1625,11 @@ func (a App) footer() string {
 	}
 	detected := ""
 	if a.detected != "" {
-		detected = stValue.Render("● " + a.detected.DisplayName() + " en juego ")
+		label := "● " + a.detected.DisplayName() + " en juego"
+		if a.detectedChamp != "" {
+			label += " · " + a.detectedChamp
+		}
+		detected = stValue.Render(label + " ")
 	}
 	// Aviso de versión: discreto y persistente hasta que se descarte.
 	updatePart := ""

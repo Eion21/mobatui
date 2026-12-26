@@ -107,7 +107,6 @@ La caché se guarda en el directorio de caché del usuario (por defecto `~/.cach
 | Tecla | Acción |
 | --- | --- |
 | `1` / `2`, `←` `→` | Seleccionar juego (`1` League of Legends, `2` Deadlock) |
-| `g` | Cambiar de juego rápidamente |
 | `enter` | Abrir héroe/campeón o abrir detalle del ítem seleccionado |
 | `escribir` | Filtrar la lista de héroes/campeones en tiempo real |
 | `tab` | Cambiar criterio de orden en la lista / cambiar pestaña en detalle |
@@ -116,12 +115,12 @@ La caché se guarda en el directorio de caché del usuario (por defecto `~/.cach
 | `r` / `R` | Forzar recarga (o rotar rol adelante/atrás en vista de detalle) |
 | `u` | Plegar o desplegar tarjetas de mejora (Deadlock) |
 | `M` | Conmutar el inventario de BOTTOM entre antes y después de la misión |
-| `v` / `V` | Abrir la release nueva en el navegador / descartar el aviso |
+| `v` / `V` | Abrir la release nueva en el navegador / descartar el aviso (fuera de la lista de búsqueda) |
 | `a` | Cambiar modo de retrato |
-| `m` | Activar o desactivar el monitor de juego |
+| `m` | Activar o desactivar el monitor de juego (en el selector de juego) |
 | `?` | Mostrar u ocultar la ayuda de atajos |
-| `q` / `ctrl+c` | Salir |
-| `esc` | Cerrar popup, limpiar filtro o volver atrás |
+| `q` / `ctrl+c` | Salir (`q` en selector o carga; `ctrl+c` desde cualquier pantalla) |
+| `esc` | Cerrar popup, limpiar filtro o volver atrás (incluye volver al selector de juego) |
 | `rueda del ratón` | Desplazar vista |
 
 ---

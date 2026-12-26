@@ -105,7 +105,6 @@ Cache is stored in the user cache directory (defaults to `~/.cache/mobatui` on L
 | Key | Action |
 | --- | --- |
 | `1` / `2`, `←` `→` | Select game (`1` League of Legends, `2` Deadlock) |
-| `g` | Switch game quickly |
 | `enter` | Open hero/champion or open selected item detail |
 | `type` | Filter the hero/champion list in real time |
 | `tab` | Change sort criterion in the list / switch tab in detail view |
@@ -114,12 +113,12 @@ Cache is stored in the user cache directory (defaults to `~/.cache/mobatui` on L
 | `r` / `R` | Force refresh (or rotate role forward/backward in detail view) |
 | `u` | Collapse or expand upgrade cards (Deadlock) |
 | `M` | Toggle the BOTTOM inventory between before and after the quest |
-| `v` / `V` | Open the new release in the browser / dismiss the notice |
+| `v` / `V` | Open the new release in the browser / dismiss the notice (outside the search list) |
 | `a` | Change portrait mode |
-| `m` | Toggle the match monitor |
+| `m` | Toggle the match monitor (on the game selector) |
 | `?` | Show/hide shortcut help |
-| `q` / `ctrl+c` | Quit |
-| `esc` | Close popup, clear filter, or go back |
+| `q` / `ctrl+c` | Quit (`q` on selector or loading screen; `ctrl+c` anywhere) |
+| `esc` | Close popup, clear filter, or go back (including returning to the game selector) |
 | `mouse wheel` | Scroll view |
 
 ---

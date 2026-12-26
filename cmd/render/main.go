@@ -48,7 +48,7 @@ func main() {
 	if err != nil {
 		fail(err)
 	}
-	c.Offline = os.Getenv("BUILDS_OFFLINE") != ""
+	c.Offline = os.Getenv("MOBATUI_OFFLINE") != "" || os.Getenv("BUILDS_OFFLINE") != ""
 
 	ddClient := ddragon.New(c, "testdata/ddragon", "es_ES")
 	loader := ui.Loader{

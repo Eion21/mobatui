@@ -1,8 +1,8 @@
-// Builds es una TUI de builds de MOBAs: League of Legends (vía u.gg)
-// y Deadlock (vía trackers comunitarios). Depura los datos por score
-// de Wilson, resuelve los IDs a nombres reales con proveedores
-// estáticos (Data Dragon con caché / copia local) y lo presenta con
-// arte ASCII de campeones e ítems.
+// mobatui es una TUI de builds de MOBAs: League of Legends (vía
+// lolalytics.com, con respaldo en u.gg) y Deadlock (vía
+// deadlock-api.com). Depura los datos por score de Wilson, resuelve
+// los IDs a nombres reales con proveedores estáticos (Data Dragon con
+// caché / copia local) y lo presenta con iconos y retratos en terminal.
 package main
 
 import (
@@ -175,7 +175,7 @@ func main() {
 }
 
 func fatal(err error) {
-	fmt.Fprintln(os.Stderr, "builds:", err)
+	fmt.Fprintln(os.Stderr, "mobatui:", err)
 	os.Exit(1)
 }
 
