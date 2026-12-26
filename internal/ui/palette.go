@@ -169,6 +169,9 @@ func (a App) paletteActions() []paletteAction {
 		return []paletteAction{
 			{ID: "open_lol", Category: catNav, Title: "League of Legends", Shortcut: "1", Desc: i18n.Pick("Abrir builds y rutas de LoL", "Open LoL builds and routes")},
 			{ID: "open_deadlock", Category: catNav, Title: "Deadlock", Shortcut: "2", Desc: i18n.Pick("Abrir builds y tendencias de Deadlock", "Open Deadlock builds and trends")},
+			{ID: "live_hud", Category: catNav, Title: i18n.Pick("HUD en vivo (LoL)", "Live Match HUD (LoL)"), Shortcut: "L", Desc: i18n.Pick("Seguir tu partida activa en 127.0.0.1:2999", "Track active match on 127.0.0.1:2999")},
+			{ID: "deadlock_leaderboard", Category: catNav, Title: i18n.Pick("Leaderboards de Deadlock", "Deadlock Leaderboards"), Desc: i18n.Pick("Top jugadores por región y héroe", "Top players by region and hero")},
+			{ID: "deadlock_player", Category: catNav, Title: i18n.Pick("Perfil de jugador (Deadlock)", "Player Profile (Deadlock)"), Desc: i18n.Pick("Buscar por nombre o SteamID", "Search by name or SteamID")},
 			{ID: "toggle_monitor", Category: catGlobal, Title: i18n.Pick("Alternar monitor de juegos", "Toggle match monitor"), Shortcut: "m", Desc: i18n.Pick("Detectar LoL o Deadlock en segundo plano", "Detect running LoL or Deadlock client")},
 			{ID: "reload_game", Category: catGlobal, Title: i18n.Pick("Recargar juego seleccionado", "Reload selected game"), Shortcut: "r", Desc: i18n.Pick("Saltar la caché en memoria y volver a cargar", "Skip in-memory cache and reload")},
 			{ID: "help", Category: catGlobal, Title: i18n.Pick("Ver atajos de ayuda", "Open shortcut help"), Shortcut: "?", Desc: i18n.Pick("Mostrar la guía completa de teclas", "Show the full keyboard reference")},
@@ -182,6 +185,7 @@ func (a App) paletteActions() []paletteAction {
 			{ID: "cycle_sort", Category: catFilt, Title: i18n.Pick("Cambiar orden de la lista", "Cycle sort order"), Shortcut: "tab", Desc: i18n.Pick("WR (Wilson) · Partidas · Nombre", "WR (Wilson) · Games · Name")},
 		}
 		if a.session != nil && a.session.Game == model.GameLoL {
+			acts = append(acts, paletteAction{ID: "live_hud", Category: catNav, Title: i18n.Pick("HUD en vivo (LoL)", "Live Match HUD (LoL)"), Desc: i18n.Pick("Ver progreso de tu partida activa", "View live match progress")})
 			if a.session.Queue.Effective() == model.QueueRanked {
 				acts = append(acts,
 					paletteAction{ID: "role_all", Category: catFilt, Title: i18n.Pick("Rol: Todos", "Role: All"), Shortcut: "0", Desc: i18n.Pick("Quitar filtro de carril", "Clear lane filter")},
@@ -194,6 +198,12 @@ func (a App) paletteActions() []paletteAction {
 			}
 			acts = append(acts, lolModePaletteActions(a.session, catFilt)...)
 		}
+		if a.session != nil && a.session.Game == model.GameDeadlock {
+			acts = append(acts,
+				paletteAction{ID: "deadlock_leaderboard", Category: catNav, Title: i18n.Pick("Leaderboards de Deadlock", "Deadlock Leaderboards")},
+				paletteAction{ID: "deadlock_player", Category: catNav, Title: i18n.Pick("Perfil de jugador (Deadlock)", "Player Profile (Deadlock)")},
+			)
+		}
 		acts = append(acts,
 			paletteAction{ID: "back_pick", Category: catNav, Title: i18n.Pick("Cambiar de juego", "Switch game"), Shortcut: "esc"},
 			paletteAction{ID: "help", Category: catGlobal, Title: i18n.Pick("Ver atajos de ayuda", "Open shortcut help"), Shortcut: "?"},
@@ -201,11 +211,22 @@ func (a App) paletteActions() []paletteAction {
 		return acts
 	case screenDetail:
 		acts := []paletteAction{}
-		if a.session != nil && a.session.Game == model.GameLoL && a.session.Queue.Effective() == model.QueueRanked {
-			acts = append(acts, paletteAction{ID: "counter_build", Category: catBuild, Title: i18n.Pick("Build contra rival…", "Counter build vs enemy…"), Shortcut: "b", Desc: i18n.Pick("Cargar ítems y runas contra un campeón", "Load items and runes against an enemy")})
-			if a.detail.matchupBuild != nil {
-				acts = append(acts, paletteAction{ID: "clear_matchup", Category: catBuild, Title: i18n.Pick("Volver a build general", "Back to standard build"), Shortcut: "esc"})
+		if a.session != nil && a.session.Game == model.GameLoL {
+			acts = append(acts, paletteAction{ID: "live_hud", Category: catNav, Title: i18n.Pick("HUD en vivo (LoL)", "Live Match HUD (LoL)"), Shortcut: "L"})
+			if a.session.Queue.Effective() == model.QueueRanked {
+				acts = append(acts, paletteAction{ID: "counter_build", Category: catBuild, Title: i18n.Pick("Build contra rival…", "Counter build vs enemy…"), Shortcut: "b", Desc: i18n.Pick("Cargar ítems y runas contra un campeón", "Load items and runes against an enemy")})
+				if a.detail.matchupBuild != nil {
+					acts = append(acts, paletteAction{ID: "clear_matchup", Category: catBuild, Title: i18n.Pick("Volver a build general", "Back to standard build"), Shortcut: "esc"})
+				}
 			}
+		}
+		if a.session != nil && a.session.Game == model.GameDeadlock {
+			acts = append(acts,
+				paletteAction{ID: "deadlock_community", Category: catBuild, Title: i18n.Pick("Builds comunitarias", "Community builds"), Shortcut: "b", Desc: i18n.Pick("Abrir pestaña Comunidad de este héroe", "Open Community tab for this hero")},
+				paletteAction{ID: "deadlock_hero_leaderboard", Category: catNav, Title: i18n.Pick("Leaderboard de este héroe", "Hero leaderboard"), Shortcut: "L"},
+				paletteAction{ID: "deadlock_leaderboard", Category: catNav, Title: i18n.Pick("Leaderboard regional", "Regional leaderboard")},
+				paletteAction{ID: "deadlock_player", Category: catNav, Title: i18n.Pick("Perfil de jugador", "Player profile"), Shortcut: "P"},
+			)
 		}
 		acts = append(acts,
 			paletteAction{ID: "compare", Category: catBuild, Title: i18n.Pick("Comparar build…", "Compare build…"), Shortcut: "c", Desc: i18n.Pick("Elegir otro campeón/héroe para comparar", "Pick another champion/hero to compare")},
@@ -243,6 +264,24 @@ func (a App) paletteActions() []paletteAction {
 		}
 	case screenItemSearch:
 		return []paletteAction{
+			{ID: "back", Category: catNav, Title: i18n.Pick("Volver", "Back"), Shortcut: "esc"},
+		}
+	case screenLiveHUD:
+		return []paletteAction{
+			{ID: "live_refresh", Category: catGlobal, Title: i18n.Pick("Actualizar partida en vivo", "Refresh live match"), Shortcut: "r"},
+			{ID: "back", Category: catNav, Title: i18n.Pick("Volver", "Back"), Shortcut: "esc"},
+		}
+	case screenLeaderboard:
+		return []paletteAction{
+			{ID: "lb_global", Category: catFilt, Title: i18n.Pick("Ver ranking global de la región", "Show global regional leaderboard"), Shortcut: "h"},
+			{ID: "deadlock_player", Category: catNav, Title: i18n.Pick("Buscar jugador", "Search player")},
+			{ID: "back", Category: catNav, Title: i18n.Pick("Volver", "Back"), Shortcut: "esc"},
+		}
+	case screenPlayerProfile:
+		return []paletteAction{
+			{ID: "player_search", Category: catNav, Title: i18n.Pick("Buscar jugador…", "Search player…"), Shortcut: "/"},
+			{ID: "player_save", Category: catFilt, Title: i18n.Pick("Guardar mi SteamID", "Save my SteamID"), Shortcut: "s"},
+			{ID: "deadlock_leaderboard", Category: catNav, Title: i18n.Pick("Leaderboards de Deadlock", "Deadlock Leaderboards")},
 			{ID: "back", Category: catNav, Title: i18n.Pick("Volver", "Back"), Shortcut: "esc"},
 		}
 	}
@@ -451,6 +490,40 @@ func (a App) execPaletteAction(id string) (App, tea.Cmd) {
 		return a.switchLoLOptions(a.lolQueue, model.TierMasterPlus)
 	case "tier_challenger":
 		return a.switchLoLOptions(a.lolQueue, model.TierChallenger)
+	case "live_hud":
+		return a.openLiveHUD(a.screen)
+	case "live_refresh":
+		return a, fetchLiveSnapCmd(a.loader.LoLLiveFetcher)
+	case "deadlock_community":
+		if a.session != nil && a.session.Game == model.GameDeadlock && a.detail.champ != nil {
+			a.detail.tab = 4
+			a.detail.sync()
+			return a, a.maybeLoadCommunityBuilds(false)
+		}
+	case "deadlock_hero_leaderboard":
+		if a.session != nil && a.session.Game == model.GameDeadlock && a.detail.champ != nil {
+			return a.openLeaderboard("", a.detail.heroID(), a.detail.champ.Name, a.screen)
+		}
+		return a.openLeaderboard("", 0, "", a.screen)
+	case "deadlock_leaderboard":
+		return a.openLeaderboard("", 0, "", a.screen)
+	case "lb_global":
+		a.leaderboard.heroID = 0
+		a.leaderboard.heroName = ""
+		a.leaderboard.loading = true
+		a.leaderboard.err = ""
+		return a, loadLeaderboardCmd(a.loader.DeadlockLeaderboardLoader, a.leaderboard.region, 0)
+	case "deadlock_player":
+		return a.openPlayerProfile(0, "", a.screen)
+	case "player_search":
+		a.playerProfile.openSearch("")
+		return a, nil
+	case "player_save":
+		if a.playerProfile.profile != nil && a.playerProfile.profile.AccountID > 0 {
+			a.cfg.DeadlockAccountID = a.playerProfile.profile.AccountID
+			a.cfg.Save()
+			return a, toastCmd(i18n.Pick("SteamID guardado", "SteamID saved"))
+		}
 	}
 	return a, nil
 }

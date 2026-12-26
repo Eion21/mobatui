@@ -14,9 +14,11 @@ import (
 
 	"github.com/Eion21/mobatui/internal/clean"
 	"github.com/Eion21/mobatui/internal/config"
+	"github.com/Eion21/mobatui/internal/deadlock"
 	"github.com/Eion21/mobatui/internal/i18n"
 	"github.com/Eion21/mobatui/internal/lolbuild"
 	"github.com/Eion21/mobatui/internal/model"
+	"github.com/Eion21/mobatui/internal/procmon"
 )
 
 // detailView es la pantalla de un campeón/héroe: cabecera horizontal
@@ -57,6 +59,11 @@ type detailView struct {
 	matchupLoadKey matchupCacheKey
 	matchupErr     string
 	enemyPicker    enemyPickerModel
+	liveSnap       *procmon.LiveSnapshot
+	commIdx        int
+	commLoading    bool
+	commErr        string
+	commBuilds     []deadlock.CommunityBuild
 }
 
 func newDetailView(c *ChampEntry, s *Session) detailView {
@@ -115,9 +122,9 @@ func (d detailView) SelectTabForRender(name string) detailView {
 func (d detailView) tabs() []string {
 	if d.session.Game == model.GameDeadlock {
 		if i18n.IsEN() {
-			return []string{"Items", "Summary", "Matchups", "Abilities"}
+			return []string{"Items", "Summary", "Matchups", "Abilities", "Community"}
 		}
-		return []string{"Ítems", "Resumen", "Matchups", "Habilidades"}
+		return []string{"Ítems", "Resumen", "Matchups", "Habilidades", "Comunidad"}
 	}
 	// Nombres cortos: siete pestañas deben caber en 80 columnas junto
 	// con su número. El nombre largo va en el contenido de la vista.
@@ -341,13 +348,21 @@ func (d detailView) Update(msg tea.Msg) (detailView, tea.Cmd) {
 			d.itemIdx++
 		}
 	case "up", "k":
-		if d.isMatchupsTab() {
+		if d.isCommunityTab() {
+			if d.commIdx > 0 {
+				d.commIdx--
+			}
+		} else if d.isMatchupsTab() {
 			d.moveMatchup(0, -1)
 		} else if d.itemIdx -= d.cardsPerRow(); d.itemIdx < 0 {
 			d.itemIdx = 0
 		}
 	case "down", "j":
-		if d.isMatchupsTab() {
+		if d.isCommunityTab() {
+			if n := len(d.activeCommunityBuilds()); d.commIdx < n-1 {
+				d.commIdx++
+			}
+		} else if d.isMatchupsTab() {
 			d.moveMatchup(0, 1)
 		} else if d.itemIdx += d.cardsPerRow(); d.itemIdx > nCards-1 {
 			d.itemIdx = nCards - 1
@@ -1083,11 +1098,22 @@ func (d detailView) matchupBanner() string {
 
 func (d detailView) headerBlock() string {
 	banner := d.matchupBanner()
+	liveStrip := ""
+	if d.session != nil && d.session.Game == model.GameLoL {
+		liveStrip = liveCompactStrip(d.session, d.champ, d.CurrentBuild(), d.liveSnap, d.width)
+	}
 	attach := func(h string) string {
-		if banner == "" {
+		parts := []string{h}
+		if liveStrip != "" {
+			parts = append(parts, liveStrip)
+		}
+		if banner != "" {
+			parts = append(parts, banner)
+		}
+		if len(parts) == 1 {
 			return h
 		}
-		return lipgloss.JoinVertical(lipgloss.Left, h, banner)
+		return lipgloss.JoinVertical(lipgloss.Left, parts...)
 	}
 	header := d.headerView()
 	if d.artMode > 0 {
@@ -1300,9 +1326,11 @@ func (d detailView) tabsView() string {
 	short := map[string]string{
 		"Resumen":     "Resum.",
 		"Habilidades": "Habil.",
+		"Comunidad":   "Com.",
 		"Matchups":    "Match.",
 		"Summary":     "Sum.",
 		"Abilities":   "Abil.",
+		"Community":   "Comm.",
 	}
 	if lipgloss.Width(strings.Join(names, sep)) > d.width-4 {
 		sep = "  "
@@ -1355,7 +1383,7 @@ func (d detailView) tabView() string {
 	// defecto y mostraban la misma vista.
 	//
 	// LoL:  0 Ítems · 1 Ruta · 2 Alt. · 3 Resumen · 4 Runas · 5 Habil. · 6 Match.
-	// DL:   0 Ítems · 1 Resumen · 2 Matchups · 3 Habilidades
+	// DL:   0 Ítems · 1 Resumen · 2 Matchups · 3 Habilidades · 4 Comunidad
 	if d.session.Game == model.GameDeadlock {
 		switch d.tab {
 		case 0:
@@ -1364,8 +1392,10 @@ func (d detailView) tabView() string {
 			return d.resumenView()
 		case 2:
 			return d.matchupsView()
-		default:
+		case 3:
 			return d.skillsView()
+		default:
+			return d.communityBuildsView()
 		}
 	}
 	switch d.tab {
