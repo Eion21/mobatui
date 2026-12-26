@@ -11,6 +11,7 @@ import (
 	"github.com/Eion21/mobatui/internal/clean"
 	"github.com/Eion21/mobatui/internal/i18n"
 	"github.com/Eion21/mobatui/internal/model"
+	"github.com/Eion21/mobatui/internal/staticdata"
 )
 
 // ParseGameArg normalizes a CLI game identifier into a supported model.Game.
@@ -191,6 +192,124 @@ func ResolveQuickBuild(s *Session, champQuery string, role model.Role) (*ChampEn
 		))
 	}
 	return champ, b, nil
+}
+
+// QuickQuery identifies a user-supplied champion/hero lookup and optional role.
+type QuickQuery struct {
+	Query string
+	Role  model.Role
+}
+
+// QuickTargetSpec identifies a resolved champion/hero ID, static key, and optional role.
+type QuickTargetSpec struct {
+	ID   int
+	Key  string
+	Role model.Role
+}
+
+// ResolveHeroFromCatalog resolves a query against a static provider Heroes map
+// using exact > unique prefix > unique substring priority.
+func ResolveHeroFromCatalog(heroes map[string]staticdata.HeroInfo, query string) (string, staticdata.HeroInfo, []staticdata.HeroInfo) {
+	q := normSearchKey(query)
+	if q == "" || len(heroes) == 0 {
+		return "", staticdata.HeroInfo{}, nil
+	}
+	type pair struct {
+		key  string
+		info staticdata.HeroInfo
+	}
+	all := make([]pair, 0, len(heroes))
+	for k, info := range heroes {
+		all = append(all, pair{key: k, info: info})
+	}
+	sort.Slice(all, func(i, j int) bool { return all[i].info.Name < all[j].info.Name })
+
+	for _, p := range all {
+		if normSearchKey(p.key) == q || normSearchKey(p.info.Name) == q {
+			return p.key, p.info, nil
+		}
+	}
+	var prefix []pair
+	for _, p := range all {
+		if strings.HasPrefix(normSearchKey(p.info.Name), q) || strings.HasPrefix(normSearchKey(p.key), q) {
+			prefix = append(prefix, p)
+		}
+	}
+	if len(prefix) == 1 {
+		return prefix[0].key, prefix[0].info, nil
+	}
+	if len(prefix) > 1 {
+		infos := make([]staticdata.HeroInfo, 0, len(prefix))
+		for _, p := range prefix {
+			infos = append(infos, p.info)
+		}
+		return "", staticdata.HeroInfo{}, infos
+	}
+	var substr []pair
+	for _, p := range all {
+		if strings.Contains(normSearchKey(p.info.Name), q) || strings.Contains(normSearchKey(p.key), q) {
+			substr = append(substr, p)
+		}
+	}
+	if len(substr) == 1 {
+		return substr[0].key, substr[0].info, nil
+	}
+	if len(substr) > 1 {
+		infos := make([]staticdata.HeroInfo, 0, len(substr))
+		for _, p := range substr {
+			infos = append(infos, p.info)
+		}
+		return "", staticdata.HeroInfo{}, infos
+	}
+	return "", staticdata.HeroInfo{}, nil
+}
+
+// LoadTargetedSession loads only the requested champion(s)/hero(es) when the
+// loader provides SingleBuildLoaders[g] and a static Heroes catalog; otherwise
+// falls back cleanly to LoadSession.
+func LoadTargetedSession(g model.Game, targets []QuickQuery, l Loader) (*Session, error) {
+	single := l.SingleBuildLoaders[g]
+	provider := l.Providers[g]
+	if single == nil || provider == nil || len(targets) == 0 {
+		return LoadSession(g, l)
+	}
+	heroes, err := provider.Heroes()
+	if err != nil || len(heroes) == 0 {
+		return LoadSession(g, l)
+	}
+	specs := make([]QuickTargetSpec, 0, len(targets))
+	for _, t := range targets {
+		key, info, matches := ResolveHeroFromCatalog(heroes, t.Query)
+		if len(matches) > 1 {
+			limit := min(6, len(matches))
+			names := make([]string, 0, limit)
+			for _, m := range matches[:limit] {
+				names = append(names, m.Name)
+			}
+			more := ""
+			if len(matches) > limit {
+				more = "…"
+			}
+			return nil, fmt.Errorf("%s", i18n.Pickf(
+				"%q coincide con varios nombres: %s%s",
+				"%q matches multiple entries: %s%s",
+				t.Query, strings.Join(names, ", "), more,
+			))
+		}
+		if key == "" {
+			return nil, fmt.Errorf("%s", i18n.Pickf(
+				"no se encontró %q en %s",
+				"%q not found in %s",
+				t.Query, g.DisplayName(),
+			))
+		}
+		specs = append(specs, QuickTargetSpec{ID: info.ID, Key: key, Role: t.Role})
+	}
+	cbs, err := single(specs)
+	if err != nil {
+		return nil, err
+	}
+	return buildSessionFromRaw(g, cbs, l), nil
 }
 
 // ─── JSON reports ──────────────────────────────────────────────────

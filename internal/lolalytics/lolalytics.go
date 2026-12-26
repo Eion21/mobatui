@@ -249,6 +249,22 @@ func laneToRole(lane string) model.Role {
 	return model.RoleAll
 }
 
+func roleToLane(r model.Role) string {
+	switch r {
+	case model.RoleTop:
+		return "top"
+	case model.RoleJungle:
+		return "jungle"
+	case model.RoleMiddle:
+		return "middle"
+	case model.RoleBottom:
+		return "bottom"
+	case model.RoleSupport:
+		return "support"
+	}
+	return ""
+}
+
 // laneRow es un campeón jugado en un carril según el tierlist.
 type laneRow struct {
 	cid     int
@@ -711,6 +727,11 @@ func (cl *Client) buildPage(path, lane string) (*buildData, error) {
 		return nil, fmt.Errorf("lolalytics: %s: sin objeto de datos", path)
 	}
 	header := q.obj(main["header"])
+	if lane == "" {
+		if resolved := strings.ToLower(strings.TrimSpace(q.str(header["lane"]))); resolved != "" {
+			lane = resolved
+		}
+	}
 	// popularItem ya viene filtrado por Lolalytics: solo ítems
 	// completados. La tabla item incluye componentes, consumibles y
 	// wards —se compran en casi todas las partidas y ganan cualquier
@@ -869,6 +890,103 @@ func (cl *Client) LoadBuilds(champsByID map[int]string, fallback func() ([]*mode
 	// Orden estable: el pool termina en cualquier orden y la lista de
 	// la UI se ordena por WR, pero el orden de llegada hacía que dos
 	// cargas idénticas dieran listas distintas.
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].ChampionID != out[j].ChampionID {
+			return out[i].ChampionID < out[j].ChampionID
+		}
+		return out[i].Role < out[j].Role
+	})
+	if len(out) == 0 {
+		cl.fellBack = true
+		return fallback()
+	}
+	cl.fellBack = false
+	return out, nil
+}
+
+// ChampionTarget identifies a champion and optional role for targeted loading.
+type ChampionTarget struct {
+	ID   int
+	Key  string
+	Role model.Role
+}
+
+// LoadChampionBuilds loads builds for a single champion/role using only the
+// default tierlist and the target champion's active lane page(s).
+func (cl *Client) LoadChampionBuilds(champID int, champKey string, role model.Role, fallback func() ([]*model.ChampionBuilds, error)) ([]*model.ChampionBuilds, error) {
+	return cl.LoadChampionsBuilds([]ChampionTarget{{ID: champID, Key: champKey, Role: role}}, fallback)
+}
+
+// LoadChampionsBuilds loads builds for one or more champions with a single
+// tierlist("") request plus only the needed build pages.
+func (cl *Client) LoadChampionsBuilds(targets []ChampionTarget, fallback func() ([]*model.ChampionBuilds, error)) ([]*model.ChampionBuilds, error) {
+	if len(targets) == 0 {
+		return nil, fmt.Errorf("lolalytics: sin campeones solicitados")
+	}
+	if fallback == nil {
+		fallback = func() ([]*model.ChampionBuilds, error) {
+			return nil, fmt.Errorf("lolalytics: sin fuente alternativa")
+		}
+	}
+	rows, paths, patch, err := cl.tierlist("")
+	if err != nil {
+		cl.fellBack = true
+		return fallback()
+	}
+
+	type fetchJob struct {
+		cid  int
+		key  string
+		slug string
+		lane string
+	}
+	seen := map[string]bool{}
+	var jobs []fetchJob
+	addJob := func(cid int, key, slug, lane string) {
+		k := fmt.Sprintf("%d|%s", cid, lane)
+		if seen[k] {
+			return
+		}
+		seen[k] = true
+		jobs = append(jobs, fetchJob{cid: cid, key: key, slug: slug, lane: lane})
+	}
+
+	for _, t := range targets {
+		slug := paths[t.ID]
+		if slug == "" {
+			slug = strings.ToLower(strings.TrimSpace(t.Key))
+		}
+		if slug == "" {
+			continue
+		}
+		if lane := roleToLane(t.Role); lane != "" {
+			addJob(t.ID, t.Key, slug, lane)
+			continue
+		}
+		var matched []laneRow
+		for _, r := range rows {
+			if r.cid == t.ID && r.games >= minLaneGames {
+				matched = append(matched, r)
+			}
+		}
+		sort.SliceStable(matched, func(i, j int) bool { return matched[i].games > matched[j].games })
+		if len(matched) == 0 {
+			addJob(t.ID, t.Key, slug, "")
+			continue
+		}
+		for _, r := range matched {
+			addJob(t.ID, t.Key, slug, r.lane)
+		}
+	}
+
+	var out []*model.ChampionBuilds
+	for _, j := range jobs {
+		bd, err := cl.buildPage(j.slug, j.lane)
+		if err != nil {
+			continue
+		}
+		out = append(out, buildFrom(j.cid, j.key, bd.lane, patch, bd))
+	}
 	sort.SliceStable(out, func(i, j int) bool {
 		if out[i].ChampionID != out[j].ChampionID {
 			return out[i].ChampionID < out[j].ChampionID

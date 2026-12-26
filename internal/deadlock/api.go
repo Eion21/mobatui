@@ -551,6 +551,25 @@ func (a *APIClient) fetchURL(url string) func() ([]byte, error) {
 // habilidades con sus topes reales. Si la API está inaccesible y no
 // hay caché, cae a los fixtures locales.
 func (a *APIClient) LoadBuilds() ([]*model.ChampionBuilds, error) {
+	return a.loadBuildsFiltered(nil)
+}
+
+// LoadHeroBuilds loads builds only for the requested hero IDs, keeping shared
+// static catalogs, matchups, synergies, and trends cached as usual.
+func (a *APIClient) LoadHeroBuilds(heroIDs []int) ([]*model.ChampionBuilds, error) {
+	if len(heroIDs) == 0 {
+		return a.loadBuildsFiltered(nil)
+	}
+	want := make(map[int]bool, len(heroIDs))
+	for _, id := range heroIDs {
+		if id > 0 {
+			want[id] = true
+		}
+	}
+	return a.loadBuildsFiltered(want)
+}
+
+func (a *APIClient) loadBuildsFiltered(want map[int]bool) ([]*model.ChampionBuilds, error) {
 	a.snapshot = &staticSnapshot{}
 	defer func() { a.snapshot = nil }()
 
@@ -597,6 +616,9 @@ func (a *APIClient) LoadBuilds() ([]*model.ChampionBuilds, error) {
 
 	var out []*model.ChampionBuilds
 	for i, hs := range heroStats {
+		if want != nil && !want[hs.HeroID] {
+			continue
+		}
 		name := nameOf[hs.HeroID]
 		if name == "" {
 			omitted++
