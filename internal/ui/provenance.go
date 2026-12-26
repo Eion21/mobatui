@@ -3,6 +3,8 @@ package ui
 import (
 	"fmt"
 	"strings"
+
+	"github.com/Eion21/mobatui/internal/i18n"
 )
 
 // ─── procedencia de parches ─────────────────────────────────────────
@@ -126,26 +128,26 @@ func compactPatch(v string) string {
 // Prioridad cuando solo cabe una: la del conjunto estadístico que el
 // jugador está viendo (las cifras de la cabecera salen de ahí).
 func headerPatchLabel(p patchProvenance, wide bool) string {
+	dataLbl := i18n.Pick("Datos ", "Data ")
+	catLbl := i18n.Pick("Catálogo ", "Catalog ")
 	switch p.relation() {
 	case patchRelationUnknown:
 		if p.StatsPatch != "" {
-			return "Datos " + compactPatch(p.StatsPatch)
+			return dataLbl + compactPatch(p.StatsPatch)
 		}
 		if p.CatalogPatch != "" {
-			return "Catálogo " + compactPatch(p.CatalogPatch)
+			return catLbl + compactPatch(p.CatalogPatch)
 		}
-		return "parche desconocido"
+		return i18n.Pick("parche desconocido", "unknown patch")
 	case patchRelationSame:
-		if wide {
-			return "Datos " + compactPatch(p.StatsPatch)
-		}
-		return "Datos " + compactPatch(p.StatsPatch)
+		return dataLbl + compactPatch(p.StatsPatch)
 	case patchRelationSeriesDiff:
 		if !wide {
-			return "Datos " + compactPatch(p.StatsPatch)
+			return dataLbl + compactPatch(p.StatsPatch)
 		}
-		return "Datos " + compactPatch(p.StatsPatch) +
-			" · Catálogo " + compactPatch(p.CatalogPatch) + " · parches distintos"
+		return dataLbl + compactPatch(p.StatsPatch) +
+			" · " + catLbl + compactPatch(p.CatalogPatch) +
+			i18n.Pick(" · parches distintos", " · different patches")
 	default:
 		return ""
 	}
@@ -157,12 +159,12 @@ func headerPatchLabel(p patchProvenance, wide bool) string {
 func footerPatchLabel(p patchProvenance, wide bool) string {
 	if p.CatalogPatch == "" {
 		if wide {
-			return "Catálogo sin versión"
+			return i18n.Pick("Catálogo sin versión", "Unversioned catalog")
 		}
-		return "catálogo s/d"
+		return i18n.Pick("catálogo s/d", "catalog n/a")
 	}
 	if wide {
-		return "Catálogo " + compactPatch(p.CatalogPatch)
+		return i18n.Pick("Catálogo ", "Catalog ") + compactPatch(p.CatalogPatch)
 	}
 	// En estrecho, "Cat." mantiene la identidad legible sin comerse el
 	// recuento de campeones.
@@ -180,7 +182,10 @@ func staleNote(p patchProvenance) string {
 	if p.relation() != patchRelationSeriesDiff {
 		return ""
 	}
-	return "las estadísticas son de un parche anterior al catálogo"
+	return i18n.Pick(
+		"las estadísticas son de un parche anterior al catálogo",
+		"stats are from an earlier patch than the catalog",
+	)
 }
 
 // provenanceLine resume la procedencia para el popup de detalle, donde
@@ -190,11 +195,11 @@ func staleNote(p patchProvenance) string {
 // catálogo 16.23.1 · fuente lolalytics.com" no cabe en las 44 celdas
 // útiles del popup y se partiría por la mitad de forma ilegible.
 func provenanceLines(p patchProvenance, role, source, champ string) []string {
-	primera := fmt.Sprintf("  build: %s · %s · fuente %s", champ, role, source)
+	primera := i18n.Pickf("  build: %s · %s · fuente %s", "  build: %s · %s · source %s", champ, role, source)
 	if source == "" {
 		primera = fmt.Sprintf("  build: %s · %s", champ, role)
 	}
-	segunda := fmt.Sprintf("  parches: datos %s · catálogo %s",
+	segunda := i18n.Pickf("  parches: datos %s · catálogo %s", "  patches: data %s · catalog %s",
 		compactPatch(p.StatsPatch), compactPatch(p.CatalogPatch))
 	return []string{primera, segunda}
 }

@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/Eion21/mobatui/internal/clean"
+	"github.com/Eion21/mobatui/internal/i18n"
 )
 
 // ─── presentación de incertidumbre estadística ──────────────────────
@@ -75,9 +76,9 @@ func classifyEvidence(games int) evidenceLevel {
 func sampleLabel(games int) string {
 	switch classifyEvidence(games) {
 	case evidenceWeak:
-		return "muestra insuficiente"
+		return i18n.Pick("muestra insuficiente", "insufficient sample")
 	case evidenceLimited:
-		return "muestra limitada"
+		return i18n.Pick("muestra limitada", "limited sample")
 	default:
 		return ""
 	}
@@ -122,13 +123,13 @@ type fmtStats struct {
 func evidenceWord(games int) string {
 	switch classifyEvidence(games) {
 	case evidenceUnknown:
-		return "sin muestra"
+		return i18n.Pick("sin muestra", "no sample")
 	case evidenceWeak:
-		return "insuficiente"
+		return i18n.Pick("insuficiente", "insufficient")
 	case evidenceLimited:
-		return "limitada"
+		return i18n.Pick("limitada", "limited")
 	default:
-		return "sólida"
+		return i18n.Pick("sólida", "solid")
 	}
 }
 
@@ -141,15 +142,28 @@ func evidenceWord(games int) string {
 func uncertaintyExplanation(games int) string {
 	switch classifyEvidence(games) {
 	case evidenceUnknown:
-		return "Sin partidas de muestra: no se puede estimar."
+		return i18n.Pick(
+			"Sin partidas de muestra: no se puede estimar.",
+			"No sample games: cannot estimate.",
+		)
 	case evidenceWeak:
-		return fmt.Sprintf("Menos de %d partidas: el WR puede moverse mucho por azar.",
-			evidenceMinGames)
+		return i18n.Pickf(
+			"Menos de %d partidas: el WR puede moverse mucho por azar.",
+			"Under %d games: WR can swing widely by chance.",
+			evidenceMinGames,
+		)
 	case evidenceLimited:
-		return fmt.Sprintf("Entre %d y %d partidas: el WR es orientativo.",
-			evidenceMinGames, lowSampleGames)
+		return i18n.Pickf(
+			"Entre %d y %d partidas: el WR es orientativo.",
+			"Between %d and %d games: WR is indicative only.",
+			evidenceMinGames, lowSampleGames,
+		)
 	default:
-		return fmt.Sprintf("Desde %d partidas el WR está bien medido.", lowSampleGames)
+		return i18n.Pickf(
+			"Desde %d partidas el WR está bien medido.",
+			"At %d+ games, WR is well measured.",
+			lowSampleGames,
+		)
 	}
 }
 
@@ -160,7 +174,10 @@ func uncertaintyExplanation(games int) string {
 // útiles: la parte de sesgo de selección la cubre biasExplanation, y
 // repetirla aquí partiría la línea.
 func wilsonCaveat() string {
-	return "Wilson 95%: solo error de muestreo."
+	return i18n.Pick(
+		"Wilson 95%: solo error de muestreo.",
+		"Wilson 95%: sampling error only.",
+	)
 }
 
 // biasWarning es el aviso de sesgo de selección.
@@ -174,7 +191,10 @@ func biasWarning(delta float64) string {
 	if delta < deltaAviso {
 		return ""
 	}
-	return "⚠ WR elevado; posible sesgo de selección"
+	return i18n.Pick(
+		"⚠ WR elevado; posible sesgo de selección",
+		"⚠ High WR; possible selection bias",
+	)
 }
 
 // biasExplanation es la versión larga del aviso, para el popup.
@@ -184,8 +204,12 @@ func biasWarning(delta float64) string {
 // promete que Wilson o el Beta-Binomial limpien el sesgo: no lo hacen,
 // porque corrigen error de muestreo, no de selección.
 func biasExplanation() string {
-	return "Este WR puede reflejar las circunstancias en que se compra el objeto. " +
-		"No demuestra que comprarlo aumente la probabilidad de victoria."
+	return i18n.Pick(
+		"Este WR puede reflejar las circunstancias en que se compra el objeto. "+
+			"No demuestra que comprarlo aumente la probabilidad de victoria.",
+		"This WR may reflect when the item is bought. "+
+			"It does not prove buying it increases win probability.",
+	)
 }
 
 // wrWithSample pinta un WR ya coloreado y le añade la etiqueta de

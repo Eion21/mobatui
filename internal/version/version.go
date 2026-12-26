@@ -13,6 +13,8 @@ import (
 	"runtime"
 	"runtime/debug"
 	"strings"
+
+	"github.com/Eion21/mobatui/internal/i18n"
 )
 
 // injected la rellena GoReleaser en los builds de release:
@@ -220,6 +222,17 @@ func (i Info) Line() string {
 func (i Info) Verbose() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "mobatui %s\n", i.Version)
+	if i18n.IsEN() {
+		fmt.Fprintf(&b, "  source:   %s\n", i.Source)
+		if i.Commit != "" {
+			fmt.Fprintf(&b, "  commit:   %s\n", i.Commit)
+		} else {
+			b.WriteString("  commit:   (unknown)\n")
+		}
+		fmt.Fprintf(&b, "  go:       %s\n", runtime.Version())
+		fmt.Fprintf(&b, "  platform: %s/%s\n", runtime.GOOS, runtime.GOARCH)
+		return b.String()
+	}
 	fmt.Fprintf(&b, "  fuente:    %s\n", i.Source)
 	if i.Commit != "" {
 		fmt.Fprintf(&b, "  commit:    %s\n", i.Commit)

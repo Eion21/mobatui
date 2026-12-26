@@ -91,6 +91,29 @@ func TestEstadoJuegoRedondo(t *testing.T) {
 	}
 }
 
+func TestMatchExecutable(t *testing.T) {
+	cases := []struct {
+		name string
+		want Game
+	}{
+		{"League of Legends.exe", LOL},
+		{"league of legends.exe", LOL},
+		{"LeagueofLegends", LOL},
+		{"leagueofLegends", LOL},
+		{"project8.exe", DEADLOCK},
+		{"project8", DEADLOCK},
+		{"PROJECT8", DEADLOCK},
+		{"LeagueClient.exe", ""},
+		{"firefox", ""},
+		{"", ""},
+	}
+	for _, tc := range cases {
+		if got := matchExecutable(tc.name); got != tc.want {
+			t.Errorf("matchExecutable(%q) = %q, se esperaba %q", tc.name, got, tc.want)
+		}
+	}
+}
+
 // TestDeteccionPersonajeSoloEnCambio cubre el flujo del personaje: se
 // sondea solo con juego activo, se emite solo cuando cambia, y el
 // cierre del juego resetea el personaje (una partida nueva vuelve a

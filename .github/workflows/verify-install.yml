@@ -1,0 +1,85 @@
+name: Verify package install
+
+# Manual smoke test that installs the published Homebrew Cask (macOS) and
+# Scoop manifest (Windows) from Eion21/homebrew-tap and Eion21/scoop-bucket.
+on:
+  workflow_dispatch:
+    inputs:
+      expected_version:
+        description: "Expected version without leading v (e.g. 0.2.2); leave empty to accept any version"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  homebrew:
+    name: Homebrew cask (macOS)
+    runs-on: macos-latest
+    steps:
+      - name: Install mobatui cask
+        run: |
+          set -euo pipefail
+          brew install --cask eion21/tap/mobatui
+          brew info --cask eion21/tap/mobatui
+
+      - name: Verify linked binary
+        env:
+          EXPECTED_VERSION: ${{ inputs.expected_version }}
+        run: |
+          set -euo pipefail
+          BIN="$(brew --prefix)/bin/mobatui"
+          test -x "$BIN" || { echo "::error::$BIN is missing or not executable"; exit 1; }
+          ls -la "$BIN"
+          # Executing an unsigned quarantined binary on headless macOS runners
+          # may be blocked by Gatekeeper (exit 137); run --version as a best-effort
+          # check without disabling quarantine or Gatekeeper.
+          if OUT="$("$BIN" --version 2>&1)"; then
+            echo "$OUT"
+            if [ -n "$EXPECTED_VERSION" ]; then
+              printf '%s\n' "$OUT" | grep -q "^mobatui ${EXPECTED_VERSION}$" || {
+                echo "::error::expected mobatui ${EXPECTED_VERSION}, got: $OUT"
+                exit 1
+              }
+            fi
+          else
+            echo "::notice::Binary installed and linked, but running --version was blocked (likely Gatekeeper quarantine on unsigned binary)."
+          fi
+
+  scoop:
+    name: Scoop manifest (Windows)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Ensure Scoop is installed
+        run: |
+          if (-not (Get-Command scoop -ErrorAction SilentlyContinue)) {
+            Invoke-RestMethod -Uri https://get.scoop.sh | Invoke-Expression
+            $scoopShims = Join-Path $env:USERPROFILE "scoop\shims"
+            Add-Content -Path $env:GITHUB_PATH -Value $scoopShims
+          }
+
+      - name: Install mobatui via Scoop
+        run: |
+          scoop bucket add eion21 https://github.com/Eion21/scoop-bucket
+          scoop install eion21/mobatui
+
+      - name: Verify mobatui --version
+        env:
+          EXPECTED_VERSION: ${{ inputs.expected_version }}
+        run: |
+          $out = & mobatui --version 2>&1 | Out-String
+          Write-Host $out
+          if ($LASTEXITCODE -ne 0) {
+            throw "mobatui --version exited with $LASTEXITCODE"
+          }
+          if ($out -notmatch '^mobatui\s+') {
+            throw "Unexpected output from mobatui --version: $out"
+          }
+          if ($env:EXPECTED_VERSION -and ($out -notmatch "^mobatui\s+$([regex]::Escape($env:EXPECTED_VERSION))\b")) {
+            throw "Expected version $($env:EXPECTED_VERSION), got: $out"
+          }

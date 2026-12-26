@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/Eion21/mobatui/internal/cache"
+	"github.com/Eion21/mobatui/internal/i18n"
 )
 
 // newClient construye un cliente con caché en tempdir y respaldo en los
@@ -100,5 +101,22 @@ func TestCacheEvitaSegundoFetch(t *testing.T) {
 	}
 	if hits != 1 {
 		t.Errorf("el servidor recibió %d peticiones; la caché debía limitarlo a 1", hits)
+	}
+}
+
+func TestShardNameI18n(t *testing.T) {
+	t.Cleanup(func() { i18n.Set(i18n.ES) })
+
+	i18n.Set(i18n.ES)
+	if got, ok := ShardName(5008); !ok || got != "Fuerza adaptativa" {
+		t.Errorf("ES ShardName(5008) = (%q, %v)", got, ok)
+	}
+
+	i18n.Set(i18n.EN)
+	if got, ok := ShardName(5008); !ok || got != "Adaptive Force" {
+		t.Errorf("EN ShardName(5008) = (%q, %v)", got, ok)
+	}
+	if _, ok := ShardName(9999); ok {
+		t.Error("unknown shard should return ok=false")
 	}
 }

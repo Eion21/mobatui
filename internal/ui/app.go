@@ -26,6 +26,7 @@ import (
 	"github.com/Eion21/mobatui/internal/ddragon"
 	"github.com/Eion21/mobatui/internal/deadlock"
 	"github.com/Eion21/mobatui/internal/game"
+	"github.com/Eion21/mobatui/internal/i18n"
 	"github.com/Eion21/mobatui/internal/imgrender"
 	"github.com/Eion21/mobatui/internal/lolbuild"
 	"github.com/Eion21/mobatui/internal/lolitems"
@@ -436,7 +437,7 @@ func (s *Session) ItemName(id int) string {
 	if n, ok := s.Names.Items[id]; ok && n != "" {
 		return n
 	}
-	return fmt.Sprintf("Ítem %d", id)
+	return i18n.Pickf("Ítem %d", "Item %d", id)
 }
 
 // SpellName resuelve el nombre real de un hechizo de invocador.
@@ -444,7 +445,7 @@ func (s *Session) SpellName(id int) string {
 	if n, ok := s.Names.SpellNames[id]; ok && n != "" {
 		return n
 	}
-	return fmt.Sprintf("Hechizo %d", id)
+	return i18n.Pickf("Hechizo %d", "Spell %d", id)
 }
 
 // SpellPairName resuelve un par de hechizos ("Destello + Prender");
@@ -461,7 +462,7 @@ func (s *Session) RuneName(id int) string {
 	if n, ok := s.Names.Runes[id]; ok && n != "" {
 		return n
 	}
-	return fmt.Sprintf("Runa %d", id)
+	return i18n.Pickf("Runa %d", "Rune %d", id)
 }
 
 // TreeName resuelve el nombre de un árbol con fallback.
@@ -474,10 +475,10 @@ func (s *Session) TreeName(id int) string {
 
 // ShardName resuelve el nombre del fragmento de estadísticas (LoL).
 func (s *Session) ShardName(id int) string {
-	if n, ok := ddragon.Shards[id]; ok {
+	if n, ok := ddragon.ShardName(id); ok {
 		return n
 	}
-	return fmt.Sprintf("Fragmento %d", id)
+	return i18n.Pickf("Fragmento %d", "Shard %d", id)
 }
 
 // Loader configura las fuentes de datos de todos los juegos.
@@ -498,6 +499,9 @@ type Loader struct {
 	// reciente. Se ejecuta UNA vez por arranque en segundo plano; nil =
 	// comprobación desactivada (-no-update-check, config u offline).
 	UpdateCheck func(context.Context) (UpdateInfo, error)
+	// SkipArt omite la decodificación de PNG y el pre-render ASCII/half-block
+	// (usado por el modo CLI rápido, que no muestra imágenes).
+	SkipArt bool
 }
 
 // loadBuilds resuelve la fuente de builds crudos de un juego.
@@ -615,7 +619,7 @@ func LoadSession(g model.Game, l Loader) (*Session, error) {
 	// ASCII grandes (color con bordes/dither y mono con tinte dorado)
 	// para el toggle `a`. Ítems: half-blocks para las tarjetas (todas
 	// las core y las botas).
-	if p := l.Providers[g]; p != nil {
+	if p := l.Providers[g]; p != nil && !l.SkipArt {
 		const itemCols = 12
 		for _, e := range s.Champions {
 			raw, err := p.ChampionIcon(e.Key)
@@ -758,6 +762,11 @@ type App struct {
 	update *UpdateInfo
 	// updateChecked evita repetir la comprobación en cada re-entrada.
 	updateChecked bool
+	// startGame/startChamp/startRole permiten saltar directo a un juego o
+	// detalle al arrancar (p. ej. `mobatui lol ahri --tui`).
+	startGame  model.Game
+	startChamp string
+	startRole  model.Role
 }
 
 // UpdateInfo describe una versión más reciente publicada.
@@ -820,6 +829,26 @@ func NewApp(loader Loader) App {
 	return app
 }
 
+// WithStartTarget configures App to load g immediately on startup and,
+// when champQuery is non-empty, jump straight into that champion/hero detail.
+func (a App) WithStartTarget(g model.Game, champQuery string, role model.Role) App {
+	if g == "" {
+		return a
+	}
+	a.startGame = g
+	a.startChamp = strings.TrimSpace(champQuery)
+	a.startRole = role
+	for i, spec := range game.All {
+		if spec.ID == g {
+			a.pickIdx = i
+			break
+		}
+	}
+	a.screen = screenLoading
+	a.status = i18n.Pickf("cargando %s…", "loading %s…", g.DisplayName())
+	return a
+}
+
 // ─── atajos y ayuda ────────────────────────────────────────────────
 
 var (
@@ -836,58 +865,95 @@ var (
 	keyTabLol = key.NewBinding(
 		key.WithKeys("tab", "1", "2", "3", "4", "5", "6", "7"),
 		key.WithHelp("tab/1-7", "pestaña"))
-	keyRole    = key.NewBinding(key.WithKeys("r", "R", "[", "]"), key.WithHelp("r/R", "rol"))
-	keyArt     = key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "retrato"))
-	keyHelp    = key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "ayuda"))
-	keyBack    = key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "volver"))
-	keyGame    = key.NewBinding(key.WithKeys("g"), key.WithHelp("g", "juego"))
-	keyReload  = key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "recargar"))
-	keyQuit    = key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "salir"))
-	keyMonitor = key.NewBinding(key.WithKeys("m"), key.WithHelp("m", "monitor de juegos"))
-	keySort    = key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "orden"))
-	keyPick    = key.NewBinding(key.WithKeys("left", "right", "up", "down"), key.WithHelp("←→", "elegir"))
-	keyListNav = key.NewBinding(key.WithKeys("up", "down"), key.WithHelp("↑↓", "navegar"))
+	keyRole     = key.NewBinding(key.WithKeys("r", "R", "[", "]"), key.WithHelp("r/R", "rol"))
+	keyArt      = key.NewBinding(key.WithKeys("a"), key.WithHelp("a", "retrato"))
+	keyHelp     = key.NewBinding(key.WithKeys("?"), key.WithHelp("?", "ayuda"))
+	keyBack     = key.NewBinding(key.WithKeys("esc"), key.WithHelp("esc", "volver"))
+	keyGame     = key.NewBinding(key.WithKeys("g"), key.WithHelp("g", "juego"))
+	keyReload   = key.NewBinding(key.WithKeys("r"), key.WithHelp("r", "recargar"))
+	keyQuit     = key.NewBinding(key.WithKeys("q", "ctrl+c"), key.WithHelp("q", "salir"))
+	keyQuitList = key.NewBinding(key.WithKeys("ctrl+c"), key.WithHelp("ctrl+c", "salir"))
+	keyMonitor  = key.NewBinding(key.WithKeys("m"), key.WithHelp("m", "monitor de juegos"))
+	keySort     = key.NewBinding(key.WithKeys("tab"), key.WithHelp("tab", "orden"))
+	keyPick     = key.NewBinding(key.WithKeys("left", "right", "up", "down"), key.WithHelp("←→", "elegir"))
+	keyListNav  = key.NewBinding(key.WithKeys("up", "down"), key.WithHelp("↑↓", "navegar"))
 	// M conmuta el inventario de BOTTOM antes/después de la misión.
 	keyMission = key.NewBinding(key.WithKeys("M"), key.WithHelp("M", "misión"))
 )
 
+func bind(keys []string, helpKey, esDesc, enDesc string) key.Binding {
+	return key.NewBinding(key.WithKeys(keys...), key.WithHelp(helpKey, i18n.Pick(esDesc, enDesc)))
+}
+
 // shortHelp devuelve los atajos útiles según pantalla y pestaña: nada
 // de una lista fija que no aplica.
 func (a App) shortHelp() []key.Binding {
+	open := bind([]string{"enter"}, "enter", "abrir", "open")
+	detail := bind([]string{"enter"}, "enter", "detalle", "details")
+	nav := bind([]string{"up", "down", "left", "right", "k", "j", "h", "l"}, "←↑↓→ hjkl", "tarjeta", "card")
+	filter := bind([]string{"/"}, i18n.Pick("escribe", "type"), "filtrar", "filter")
+	tab := bind([]string{"tab", "1", "2", "3", "4"}, "tab/1-4", "pestaña", "tab")
+	tabLol := bind([]string{"tab", "1", "2", "3", "4", "5", "6", "7"}, "tab/1-7", "pestaña", "tab")
+	role := bind([]string{"r", "R", "[", "]"}, "r/R", "rol", "role")
+	art := bind([]string{"a"}, "a", "retrato", "portrait")
+	hlp := bind([]string{"?"}, "?", "ayuda", "help")
+	back := bind([]string{"esc"}, "esc", "volver", "back")
+	quit := bind([]string{"q", "ctrl+c"}, "q", "salir", "quit")
+	quitList := bind([]string{"ctrl+c"}, "ctrl+c", "salir", "quit")
+	monitor := bind([]string{"m"}, "m", "monitor de juegos", "match monitor")
+	sortKey := bind([]string{"tab"}, "tab", "orden", "sort")
+	pick := bind([]string{"left", "right", "up", "down"}, "←→", "elegir", "select")
+	listNav := bind([]string{"up", "down"}, "↑↓", "navegar", "navigate")
+	mission := bind([]string{"M"}, "M", "misión", "quest")
+
 	switch a.screen {
 	case screenPick:
-		return []key.Binding{keyPick, keyOpen, keyMonitor, keyHelp, keyQuit}
+		return []key.Binding{pick, open, monitor, hlp, quit}
 	case screenList:
-		return []key.Binding{keyListNav, keyDetail, keyFilter, keyMonitor, keySort, keyGame, keyHelp, keyQuit}
+		return []key.Binding{listNav, detail, filter, sortKey, back, hlp, quitList}
 	case screenDetail:
-		tabKey := keyTab
+		tabKey := tab
 		if a.detail.session != nil && a.detail.session.Game == model.GameLoL {
-			tabKey = keyTabLol
+			tabKey = tabLol
 		}
-		base := []key.Binding{tabKey, keyRole, keyHelp, keyBack}
+		base := []key.Binding{tabKey, role, hlp, back}
 		// La tecla de misión solo tiene efecto en BOTTOM de LoL.
 		if a.detail.session != nil && a.detail.session.Game == model.GameLoL {
 			if cb := a.detail.CurrentBuild(); cb != nil && cb.Role == model.RoleBottom {
-				base = []key.Binding{keyTab, keyMission, keyRole, keyHelp, keyBack}
+				base = []key.Binding{tab, mission, role, hlp, back}
 			}
 		}
 		if a.detail.tab == 0 {
-			return append([]key.Binding{keyNav, keyDetail}, base...)
+			return append([]key.Binding{nav, detail}, base...)
 		}
 		if a.detail.tab == lastTab(&a.detail) {
-			return append([]key.Binding{keyArt}, base...)
+			return append([]key.Binding{art}, base...)
 		}
 		return base
 	}
-	return []key.Binding{keyHelp, keyQuit}
+	return []key.Binding{hlp, quit}
 }
 
 // fullHelp agrupa todos los atajos para el overlay ?.
 func (a App) fullHelp() [][]key.Binding {
+	detail := bind([]string{"enter"}, "enter", "detalle", "details")
+	nav := bind([]string{"up", "down", "left", "right", "k", "j", "h", "l"}, "←↑↓→ hjkl", "tarjeta", "card")
+	listNav := bind([]string{"up", "down"}, "↑↓", "navegar", "navigate")
+	filter := bind([]string{"/"}, i18n.Pick("escribe", "type"), "filtrar", "filter")
+	tab := bind([]string{"tab", "1", "2", "3", "4"}, "tab/1-4", "pestaña", "tab")
+	role := bind([]string{"r", "R", "[", "]"}, "r/R", "rol", "role")
+	art := bind([]string{"a"}, "a", "retrato", "portrait")
+	pick := bind([]string{"left", "right", "up", "down"}, "←→", "elegir", "select")
+	gameKey := bind([]string{"g"}, "g", "juego", "game")
+	reload := bind([]string{"r"}, "r", "recargar", "reload")
+	monitor := bind([]string{"m"}, "m", "monitor de juegos", "match monitor")
+	hlp := bind([]string{"?"}, "?", "ayuda", "help")
+	back := bind([]string{"esc"}, "esc", "volver", "back")
+	quit := bind([]string{"q", "ctrl+c"}, "q", "salir", "quit")
 	return [][]key.Binding{
-		{keyNav, keyDetail, keyListNav, keyFilter},
-		{keyTab, keyRole, keyArt, keyPick},
-		{keyGame, keyReload, keyMonitor, keyHelp, keyBack, keyQuit},
+		{nav, detail, listNav, filter},
+		{tab, role, art, pick},
+		{gameKey, reload, monitor, hlp, back, quit},
 	}
 }
 
@@ -941,21 +1007,24 @@ func (a App) startLoad(g model.Game) (App, tea.Cmd) {
 }
 
 func (a App) Init() tea.Cmd {
+	var cmds []tea.Cmd
+	if a.startGame != "" {
+		cmds = append(cmds, loadSessionCmd(a.startGame, a.loader, nil), a.spinner.Tick)
+	}
+	if !a.cfg.MonitorOff {
+		cmds = append(cmds, a.startMonitor())
+	}
 	// Comprobación de versión: una sola vez por arranque y en paralelo
 	// con el resto. Si no hay comprobador (opt-out, offline o -no-update-check)
 	// no se lanza nada.
 	if !a.updateChecked && a.loader.UpdateCheck != nil && !a.cfg.UpdateCheckOff {
 		a.updateChecked = true
-		var cmds []tea.Cmd
-		if !a.cfg.MonitorOff {
-			cmds = append(cmds, a.startMonitor())
-		}
-		return tea.Batch(append(cmds, checkUpdateCmd(a.loader.UpdateCheck))...)
+		cmds = append(cmds, checkUpdateCmd(a.loader.UpdateCheck))
 	}
-	if a.cfg.MonitorOff {
+	if len(cmds) == 0 {
 		return nil
 	}
-	return a.startMonitor()
+	return tea.Batch(cmds...)
 }
 
 // ─── monitor de juegos ─────────────────────────────────────────────
@@ -992,11 +1061,21 @@ func (a *App) stopMonitor() {
 	a.detected = ""
 }
 
+// resizeList adjusts the list pane width so wide terminals reserve room
+// for the live build preview panel.
+func (a *App) resizeList() {
+	if a.width <= 0 || a.height <= 0 {
+		return
+	}
+	listW, _ := listPaneWidths(a.width)
+	a.list.Resize(listW, a.height)
+}
+
 func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch m := msg.(type) {
 	case tea.WindowSizeMsg:
 		a.width, a.height = m.Width, m.Height
-		a.list.Resize(m.Width, m.Height)
+		a.resizeList()
 		a.detail.width = m.Width
 		a.detail.height = m.Height
 		// Cabecera de la app (1) + cabecera del detalle (variable con
@@ -1046,13 +1125,13 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				a, cmd = a.startLoad(g)
 				return a, tea.Batch(cmd, listenMonitor(a.monCh))
 			}
-			return a, tea.Batch(toastCmd(g.DisplayName()+" detectado"), listenMonitor(a.monCh))
+			return a, tea.Batch(toastCmd(g.DisplayName()+i18n.Pick(" detectado", " detected")), listenMonitor(a.monCh))
 		case procmon.Ended:
 			prev := a.detected
 			a.detected, a.detectedChamp = "", ""
 			if prev != "" {
 				return a, tea.Batch(
-					toastCmd(prev.DisplayName()+" cerrado"),
+					toastCmd(prev.DisplayName()+i18n.Pick(" cerrado", " closed")),
 					listenMonitor(a.monCh))
 			}
 		case procmon.Char:
@@ -1061,7 +1140,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if a.detected != "" && m.ev.Character != a.detectedChamp {
 				a.detectedChamp = m.ev.Character
 				return a, tea.Batch(
-					toastCmd("Personaje detectado: "+m.ev.Character),
+					toastCmd(i18n.Pick("Personaje detectado: ", "Character detected: ")+m.ev.Character),
 					listenMonitor(a.monCh))
 			}
 		}
@@ -1161,7 +1240,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.detail.sync()
 		}
 		if m.Err != nil {
-			return a, toastCmd("Ruta de compra no disponible")
+			return a, toastCmd(i18n.Pick("Ruta de compra no disponible", "Purchase route unavailable"))
 		}
 		return a, nil
 	case hybridLoadedMsg:
@@ -1208,7 +1287,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.detail.sync()
 		}
 		if m.Err != nil || m.Build == nil {
-			return a, toastCmd("Build híbrida no disponible")
+			return a, toastCmd(i18n.Pick("Build híbrida no disponible", "Hybrid build unavailable"))
 		}
 		return a, nil
 	case clearToastMsg:
@@ -1230,38 +1309,38 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		switch m.String() {
 		case "m":
-			if a.screen == screenPick || a.screen == screenList {
+			if a.screen == screenPick {
 				a.cfg.MonitorOff = !a.cfg.MonitorOff
 				a.cfg.Save()
 				if a.cfg.MonitorOff {
 					a.stopMonitor()
-					return a, toastCmd("Monitor de juegos: desactivado")
+					return a, toastCmd(i18n.Pick("Monitor de juegos: desactivado", "Match monitor: off"))
 				}
 				cmd := a.startMonitor()
-				return a, tea.Batch(cmd, toastCmd("Monitor de juegos: activo"))
+				return a, tea.Batch(cmd, toastCmd(i18n.Pick("Monitor de juegos: activo", "Match monitor: on")))
 			}
 		case "v":
 			// Aviso de versión: "v" abre el release (si hay enlace
-			// validado) y lo descarta. Es una tecla libre en todas las
-			// pantallas; "esc" se reserva para navegar/volver y "u" ya
-			// pliega mejoras en Deadlock.
-			if a.update != nil {
+			// validado) y lo descarta. Es una tecla libre fuera de la
+			// lista de búsqueda; "esc" se reserva para navegar/volver y
+			// "u" ya pliega mejoras en Deadlock.
+			if a.update != nil && a.screen != screenList {
 				url := a.update.URL
 				a.update = nil
 				if url != "" {
 					if err := openURL(url); err != nil {
-						return a, toastCmd("No se pudo abrir el enlace")
+						return a, toastCmd(i18n.Pick("No se pudo abrir el enlace", "Could not open link"))
 					}
-					return a, toastCmd("Abriendo GitHub Releases…")
+					return a, toastCmd(i18n.Pick("Abriendo GitHub Releases…", "Opening GitHub Releases…"))
 				}
-				return a, toastCmd("Aviso descartado")
+				return a, toastCmd(i18n.Pick("Aviso descartado", "Notice dismissed"))
 			}
 		case "V":
 			// Mayúscula: descarta sin abrir nada (útil cuando el
 			// navegador no está disponible).
-			if a.update != nil {
+			if a.update != nil && a.screen != screenList {
 				a.update = nil
-				return a, toastCmd("Aviso descartado")
+				return a, toastCmd(i18n.Pick("Aviso descartado", "Notice dismissed"))
 			}
 		case "ctrl+c":
 			if a.monStop != nil {
@@ -1290,12 +1369,76 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.session = m.session
 		a.sessions[m.game] = m.session
 		a.list.LoadSession(m.session, a.cfg.SortMode)
+		a.resizeList()
 		if string(m.game) == a.cfg.LastGame {
 			a.list.SelectChampion(a.cfg.LastChampion)
 		}
 		a.status = statusLine(m.session)
 		a.screen = screenList
-		return a, toastCmd(fmt.Sprintf("%s listo", m.session.Game.DisplayName()))
+
+		if a.startGame != "" && m.game == a.startGame {
+			targetChamp, targetRole := a.startChamp, a.startRole
+			a.startGame, a.startChamp, a.startRole = "", "", ""
+			if targetChamp != "" {
+				champ, matches := FindChampion(m.session, targetChamp)
+				if champ != nil {
+					a.list.SelectChampion(champ.Key)
+					a.detail = newDetailView(champ, m.session)
+					a.detail.width = a.width
+					a.detail.height = a.height
+					a.detail.applyCfg(a.cfg)
+					var toast tea.Cmd
+					if targetRole != "" {
+						foundRole := false
+						for i, r := range champ.Roles {
+							if r == targetRole {
+								a.detail.roleIdx = i
+								foundRole = true
+								break
+							}
+						}
+						if !foundRole && len(champ.Roles) > 0 {
+							avail := make([]string, 0, len(champ.Roles))
+							for _, r := range champ.Roles {
+								avail = append(avail, r.String())
+							}
+							toast = toastCmd(i18n.Pickf(
+								"Rol %s no disponible (%s)",
+								"Role %s unavailable (%s)",
+								targetRole.String(), strings.Join(avail, ", "),
+							))
+						}
+					}
+					a.detail.sync()
+					a.screen = screenDetail
+					if cb := a.detail.CurrentBuild(); cb != nil {
+						a.cfg.LastGame = string(m.game)
+						a.cfg.LastChampion = champ.Key
+						a.cfg.LastRole = cb.Role.String()
+						a.cfg.LastTab = a.detail.tab
+						a.cfg.SeenHint = true
+						a.cfg.Save()
+					}
+					return a, tea.Batch(runsCmdFor(a), hybridCmdFor(a), a.detail.artCmd(), toast)
+				}
+				a.list.filterBuf = targetChamp
+				a.list.Model.SetFilterText(targetChamp)
+				if len(matches) > 1 {
+					return a, toastCmd(i18n.Pickf(
+						"Varias coincidencias para %q",
+						"Multiple matches for %q",
+						targetChamp,
+					))
+				}
+				return a, toastCmd(i18n.Pickf(
+					"No se encontró %q",
+					"%q not found",
+					targetChamp,
+				))
+			}
+		}
+
+		return a, toastCmd(i18n.Pickf("%s listo", "%s ready", m.session.Game.DisplayName()))
 	}
 
 	var cmd tea.Cmd
@@ -1353,7 +1496,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				mode := a.list.CycleSort()
 				a.cfg.SortMode = a.list.sortMode
 				a.cfg.Save()
-				return a, toastCmd("Orden: " + mode)
+				return a, toastCmd(i18n.Pick("Orden: ", "Sort: ") + mode)
 			}
 		}
 		a.list, cmd = a.list.Update(msg)
@@ -1465,11 +1608,12 @@ func (a App) updatePick(msg tea.Msg) (App, tea.Cmd) {
 		if s, ok := a.sessions[g]; ok {
 			a.session = s
 			a.list.LoadSession(s, a.cfg.SortMode)
+			a.resizeList()
 			a.status = statusLine(s)
 			a.screen = screenList
 			return a, nil
 		}
-		a.status = fmt.Sprintf("cargando %s…", g.DisplayName())
+		a.status = i18n.Pickf("cargando %s…", "loading %s…", g.DisplayName())
 		a.screen = screenLoading
 		a, cmd = a.startLoad(g)
 		return a, tea.Batch(cmd, a.spinner.Tick)
@@ -1477,7 +1621,7 @@ func (a App) updatePick(msg tea.Msg) (App, tea.Cmd) {
 		// Recarga forzada del juego seleccionado (salta la memoria).
 		g := game.All[a.pickIdx].ID
 		delete(a.sessions, g)
-		a.status = fmt.Sprintf("recargando %s…", g.DisplayName())
+		a.status = i18n.Pickf("recargando %s…", "reloading %s…", g.DisplayName())
 		a.screen = screenLoading
 		a, cmd = a.startLoad(g)
 		return a, tea.Batch(cmd, a.spinner.Tick)
@@ -1500,7 +1644,10 @@ func (a App) View() string {
 		v = stPanel.Render(
 			stTitle.Render(" ERROR ") + "\n\n" +
 				stWinrateBad.Render(a.errMsg) +
-				"\n\n" + stDim.Render("Sin datos de la fuente ni caché · esc vuelve al selector · r reintenta"))
+				"\n\n" + stDim.Render(i18n.Pick(
+				"Sin datos de la fuente ni caché · esc vuelve al selector · r reintenta",
+				"No source data or cache · esc returns to selector · r retries",
+			)))
 		return a.clip(v)
 	}
 	switch a.screen {
@@ -1509,7 +1656,7 @@ func (a App) View() string {
 	case screenLoading:
 		v = a.loadingView()
 	case screenList:
-		v = a.header() + a.listMeta() + "\n" + a.list.View() + "\n" + a.hintLine() + a.footer()
+		v = a.header() + a.listMeta() + "\n" + a.listScreenView() + "\n" + a.hintLine() + a.footer()
 	case screenDetail:
 		v = a.header() + "\n" + a.detail.View() + "\n" + a.footer()
 	}
@@ -1529,8 +1676,8 @@ func (a App) clip(v string) string {
 func (a App) helpView() string {
 	body := a.help.FullHelpView(a.fullHelp())
 	box := stPanel.Render(
-		stTitle.Render(" AYUDA ") + "\n\n" + body +
-			"\n\n" + stDim.Render("cualquier tecla cierra"))
+		stTitle.Render(i18n.Pick(" AYUDA ", " HELP ")) + "\n\n" + body +
+			"\n\n" + stDim.Render(i18n.Pick("cualquier tecla cierra", "press any key to close")))
 	return lipgloss.Place(max(a.width, 40), max(a.height, 16),
 		lipgloss.Center, lipgloss.Center, box)
 }
@@ -1548,25 +1695,25 @@ func (a App) pickView() string {
 		}
 		rows = append(rows, name)
 	}
-	mon := stValue.Render("activo")
+	mon := stValue.Render(i18n.Pick("activo", "on"))
 	if a.cfg.MonitorOff {
-		mon = stDim.Render("apagado")
+		mon = stDim.Render(i18n.Pick("apagado", "off"))
 	}
 	det := ""
 	if a.detected != "" {
-		det = stValue.Render(" · ● " + a.detected.DisplayName() + " detectado")
+		det = stValue.Render(" · ● " + a.detected.DisplayName() + i18n.Pick(" detectado", " detected"))
 		if a.detectedChamp != "" {
 			det += stValue.Render(" · " + a.detectedChamp)
 		}
 	}
 	return stPanel.Render(
-		stLogo.Render("BUILDS") + " " + stSubtitle.Render("liga de builds en tu terminal") + "\n\n" +
+		stLogo.Render("MOBA TUI") + " " + stSubtitle.Render(i18n.Pick("builds y estadísticas en tu terminal", "builds and stats in your terminal")) + "\n\n" +
 			strings.Join(rows, "\n") + "\n\n" +
-			stHelp.Render("? todos los atajos · enter abre el seleccionado · m monitor: ") + mon + det)
+			stHelp.Render(i18n.Pick("? todos los atajos · enter abre el seleccionado · m monitor: ", "? all shortcuts · enter opens selected · m monitor: ")) + mon + det)
 }
 
 func (a App) loadingView() string {
-	body := stLogo.Render("BUILDS") + " " + stSubtitle.Render("liga de builds en tu terminal") + "\n\n" +
+	body := stLogo.Render("MOBA TUI") + " " + stSubtitle.Render(i18n.Pick("builds y estadísticas en tu terminal", "builds and stats in your terminal")) + "\n\n" +
 		a.spinner.View() + " " + a.status
 	if bar := a.progressBar(); bar != "" {
 		body += "\n\n" + bar
@@ -1592,9 +1739,9 @@ func (a App) progressBar() string {
 
 func (a App) header() string {
 	g := a.session.Game.DisplayName()
-	return stLogo.Render("◈ BUILDS") + " " +
+	return stLogo.Render("◈ MOBA TUI") + " " +
 		stTitle.Render("· "+g) + " " +
-		stDim.Render("─ datos depurados por score de Wilson")
+		stDim.Render(i18n.Pick("─ datos depurados por score de Wilson", "─ data ranked by Wilson lower bound"))
 }
 
 // footer contextual: estado + aviso temporal + atajos que aplican en
@@ -1603,9 +1750,9 @@ func (a App) header() string {
 // de la lista.
 func (a App) listMeta() string {
 	vis, total := a.list.Counts()
-	meta := stDim.Render(fmt.Sprintf("   %d de %d · Orden: ", vis, total)) +
-		stValue.Render(SortModes[a.list.sortMode]) +
-		stDim.Render(" (s)")
+	meta := stDim.Render(i18n.Pickf("   %d de %d · Orden: ", "   %d of %d · Sort: ", vis, total)) +
+		stValue.Render(sortModeLabel(a.list.sortMode)) +
+		stDim.Render(" (tab)")
 	return meta
 }
 
@@ -1614,7 +1761,10 @@ func (a App) hintLine() string {
 	if a.cfg.SeenHint {
 		return ""
 	}
-	return stHelp.Render("  Pulsa ? para ver todos los atajos · enter abre el campeón\n")
+	return stHelp.Render(i18n.Pick(
+		"  Pulsa ? para ver todos los atajos · enter abre el campeón\n",
+		"  Press ? for all shortcuts · enter opens the champion\n",
+	))
 }
 
 func (a App) footer() string {
@@ -1624,15 +1774,19 @@ func (a App) footer() string {
 	}
 	detected := ""
 	if a.detected != "" {
-		detected = stValue.Render("● " + a.detected.DisplayName() + " en juego ")
+		label := "● " + a.detected.DisplayName() + i18n.Pick(" en juego", " running")
+		if a.detectedChamp != "" {
+			label += " · " + a.detectedChamp
+		}
+		detected = stValue.Render(label + " ")
 	}
 	// Aviso de versión: discreto y persistente hasta que se descarte.
 	updatePart := ""
 	if a.update != nil {
-		label := fmt.Sprintf("Nueva versión: v%s · GitHub Releases ", a.update.Version)
-		action := "· V descartar "
+		label := i18n.Pickf("Nueva versión: v%s · GitHub Releases ", "New version: v%s · GitHub Releases ", a.update.Version)
+		action := i18n.Pick("· V descartar ", "· V dismiss ")
 		if a.update.URL != "" {
-			action = "· v abrir · V descartar "
+			action = i18n.Pick("· v abrir · V descartar ", "· v open · V dismiss ")
 		}
 		updatePart = stWinrateBad.Render(label) + stDim.Render(action)
 	}
@@ -1656,9 +1810,9 @@ func statusLine(s *Session) string {
 	if len(s.Builds) > 0 && s.Builds[0].Source != "" {
 		src = s.Builds[0].Source
 	}
-	who := "campeones"
+	who := i18n.Pick("campeones", "champions")
 	if s.Game == model.GameDeadlock {
-		who = "héroes"
+		who = i18n.Pick("héroes", "heroes")
 	}
 	// En el pie no hay ancho disponible: se usa la etiqueta corta de
 	// catálogo y se mantienen los dos recuentos, que son el dato útil.
@@ -1666,9 +1820,13 @@ func statusLine(s *Session) string {
 	line := fmt.Sprintf("%s · %s · %d %s · %d builds", src, patch, len(s.Champions), who, len(s.Builds))
 	line += freshnessNote(s)
 	if s.Omitted > 0 {
-		line += fmt.Sprintf(" · %d omitido", s.Omitted)
-		if s.Omitted > 1 {
-			line += "s"
+		if i18n.IsEN() {
+			line += fmt.Sprintf(" · %d omitted", s.Omitted)
+		} else {
+			line += fmt.Sprintf(" · %d omitido", s.Omitted)
+			if s.Omitted > 1 {
+				line += "s"
+			}
 		}
 	}
 	return line
@@ -1679,12 +1837,12 @@ func statusLine(s *Session) string {
 func freshnessNote(s *Session) string {
 	switch s.DataKind {
 	case "caducado":
-		return fmt.Sprintf("  ⚠ datos de hace %s (sin conexión)", humanAge(s.DataAge))
+		return i18n.Pickf("  ⚠ datos de hace %s (sin conexión)", "  ⚠ stale data from %s ago (offline)", humanAge(s.DataAge))
 	case "fixtures":
-		return "  ⚠ fixtures locales (sin red ni caché)"
+		return i18n.Pick("  ⚠ fixtures locales (sin red ni caché)", "  ⚠ local fixtures (no network or cache)")
 	case "caché":
 		if s.DataAge >= time.Hour {
-			return fmt.Sprintf("  ⚠ caché de hace %s", humanAge(s.DataAge))
+			return i18n.Pickf("  ⚠ caché de hace %s", "  ⚠ cached %s ago", humanAge(s.DataAge))
 		}
 	}
 	return ""
@@ -1700,7 +1858,7 @@ func humanAge(d time.Duration) string {
 	case d >= time.Minute:
 		return fmt.Sprintf("%d min", int(d.Minutes()))
 	}
-	return "un momento"
+	return i18n.Pick("un momento", "just now")
 }
 
 // ─── estado de los iconos de Ruta/Alt. ─────────────────────────────

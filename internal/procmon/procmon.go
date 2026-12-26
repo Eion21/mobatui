@@ -8,6 +8,7 @@ package procmon
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/shirou/gopsutil/v3/process"
@@ -48,11 +49,23 @@ const (
 )
 
 // Executables objetivo: el juego real, no el cliente de Riot. Para
-// Deadlock se acepta también el binario nativo de Linux (project8 sin
-// extensión).
+// League of Legends se incluye el binario de Windows y el de macOS;
+// para Deadlock se acepta también el binario nativo de Linux (project8
+// sin extensión).
 var Executables = map[Game][]string{
-	LOL:      {"League of Legends.exe"},
+	LOL:      {"League of Legends.exe", "LeagueofLegends"},
 	DEADLOCK: {"project8.exe", "project8"},
+}
+
+func matchExecutable(name string) Game {
+	for g, names := range Executables {
+		for _, target := range names {
+			if strings.EqualFold(name, target) {
+				return g
+			}
+		}
+	}
+	return ""
 }
 
 // DefaultInterval: menos desperdiciaría CPU; más retrasaría la carga.
@@ -84,12 +97,8 @@ func NewProcessDetector() Detector {
 			if err != nil {
 				continue // AccessDenied y amigos: silencio y continuar
 			}
-			for g, names := range Executables {
-				for _, target := range names {
-					if name == target {
-						return g
-					}
-				}
+			if g := matchExecutable(name); g != "" {
+				return g
 			}
 		}
 		return ""

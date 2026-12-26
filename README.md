@@ -8,73 +8,99 @@
 |_|  |_|\___/|____/_/   \_\ |_|  \___/|___|
 ```
 
-**Builds, runas y estadísticas de League of Legends y Deadlock — directo en tu terminal.**
+**Builds, runes, and stats for League of Legends and Deadlock — right in your terminal.**
+No Overwolf, no Electron, no ads: instant startup, offline-first cache, and conservative statistics that don't lie with inflated win rates.
 
-[English README](README.en.md)
+[![Latest Release](https://img.shields.io/github/v/release/Eion21/mobatui)](https://github.com/Eion21/mobatui/releases/latest)
+[![CI](https://github.com/Eion21/mobatui/actions/workflows/ci.yml/badge.svg)](https://github.com/Eion21/mobatui/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Una interfaz de terminal (TUI) rápida para **League of Legends** y **Deadlock** que convierte datos reales de partidas en builds, órdenes de habilidades y estadísticas fáciles de leer de un vistazo mientras juegas.
+**English** · [Español](README.es.md)
 
-Desarrollada en Go con [Bubble Tea](https://github.com/charmbracelet/bubbletea) y [Lip Gloss](https://github.com/charmbracelet/lipgloss).
+Built in Go with [Bubble Tea](https://github.com/charmbracelet/bubbletea) and [Lip Gloss](https://github.com/charmbracelet/lipgloss).
 
 ---
 
-## Capturas de pantalla
+## Screenshots
 
-### Vista de build e ítems (Deadlock)
-> Tarjetas en truecolor por fase (`EARLY`, `MID`, `LATE`), evolución de componentes (`↑`), minuto estimado, costo en almas, orden de habilidades (`max 3 > 1 > 2 > 4`) y tendencia de win rate por parche.
+### Build and items view (Deadlock)
+> Truecolor cards by phase (`EARLY`, `MID`, `LATE`), component upgrades (`↑`), estimated timing, soul cost, skill max order (`max 3 > 1 > 2 > 4`), and win-rate trends across patches.
 
-![Vista de build e ítems en Deadlock](docs/screenshots/deadlock-build.png)
+![Deadlock build and items view](docs/screenshots/deadlock-build.png)
 
-### Selector de juego y lista de héroes
+### Game selector and hero list
 
-| Menú principal y monitor activo | Lista filtrable ordenada por Wilson Score |
+| Main menu and active monitor | Filterable list ranked by Wilson lower bound |
 | --- | --- |
-| ![Menú principal y monitor activo](docs/screenshots/game-select.png) | ![Lista filtrable ordenada por Wilson Score](docs/screenshots/hero-list.png) |
+| ![Main menu and active monitor](docs/screenshots/game-select.png) | ![Filterable hero list ranked by Wilson score](docs/screenshots/hero-list.png) |
 
 ---
 
-## Características principales
+## Why MOBA TUI?
 
-- **Datos reales, sin humo:** Builds generadas a partir de secuencias de compra reales y evaluación estadística conservadora.
-- **Confianza visible:** Etiquetas *alta / moderada / baja* según tamaño de muestra e incertidumbre, nunca presentadas como «probabilidad de ganar».
-- **Arte en terminal (Truecolor):** Iconos de ítems y retratos de héroes/campeones renderizados directamente en consola.
-- **Funciona offline:** Caché local en disco con TTL, degradación controlada (stale-if-error) y fallback a fixtures incluidos.
-- **Monitor de partida (`m`):** Detecta automáticamente si el juego está abierto y, en League of Legends, identifica tu campeón en tiempo real mediante la *Live Client Data API*.
-- **Identificable y actualizable:** `mobatui --version` muestra versión, commit, Go y plataforma. Al arrancar avisa si hay una versión nueva en GitHub (sin bloquear y sin autoactualizarse); se desactiva con `-no-update-check` o `-offline`.
-
-## Novedades de v0.2.2
-
-- **Procedencia estadística de las recomendaciones:** cada build declara de qué consulta y de qué parche vienen sus datos, y distingue muestra real de respaldo local o de caché caducada. La incertidumbre se presenta como incertidumbre, nunca como probabilidad de ganar.
-- **Iconos que se adaptan al ancho del terminal:** texto por debajo de 60 columnas, icono de 3 columnas entre 60 y 99, de 4 entre 100 y 117, y de 6 desde 118.
-- **Pestaña de Runas adaptable:** por debajo de 90 columnas los árboles, los fragmentos y la alternativa se apilan en una columna; desde 90 se pintan en dos paneles. Nunca se pierde información al estrechar la ventana.
-- **Iconos de ítem y de runa más robustos:** un PNG corrupto o truncado ya no queda guardado en la caché durante el TTL largo, y las descargas en curso se comparten entre tamaños en lugar de repetirse.
-
-### Deadlock (vía [deadlock-api.com](https://deadlock-api.com))
-- **Generador híbrido de builds:** Combina estadística por ítem con un motor de progresión que respeta cadenas de mejora, consumo de componentes y límites de inventario.
-- **Fases y contexto:** Rutas divididas en **EARLY / MID / LATE**, extensiones para partidas largas e ítems **situacionales** agrupados por función (anti-heal, defensa física/espiritual, resistencia a CC, supervivencia y daño extra).
-- **Habilidades reales:** Orden de subida mapeado a las teclas reales del héroe (`signature1..4`), consolidando formas transformadas en sus 4 ranuras reales.
-- **Meta y enfrentamientos:** Tendencia de win rate entre parches, matchups y sinergias.
-
-### League of Legends (vía [lolalytics.com](https://lolalytics.com))
-- **Todo en un lugar:** Builds de objetos, páginas de runas, orden de habilidades y hechizos de invocador.
-- **Ranking por cota inferior de Wilson:** Evita que muestras pequeñas con win rates inflados superen a builds probadas en decenas de miles de partidas.
-- **Ruta de compra e inventario final (`Ruta`):** Orden de compras con minuto medio, botas, inventario con ranura explícita y motivo cuando falta un objeto.
-- **Alternativas por función (`Alt.`):** Hasta 12 candidatos distintos agrupados en categorías, repartidos por rondas para que ninguna quede desatendida.
+- **Zero bloat:** Single static Go binary in your terminal — no background overlay suite, no Electron memory footprint, no ads or pop-ups.
+- **Statistical honesty:** Rankings use a Wilson lower bound and Beta-Binomial posterior evaluation. Every recommendation shows its source, patch, sample size, and confidence (*high / moderate / low*) — never presented as a "win probability".
+- **Adaptive truecolor visuals + live preview:** Item icons, rune trees, and portraits automatically adapt to your terminal width (text below 60 cols, 3-col icons from 60–99, 4-col from 100–117, 6-col from 118+). On terminals `>= 100` cols, the champion/hero list shows a live side-by-side build preview panel as you browse.
+- **Offline-first + live detection:** Disk cache with TTL, stale-if-error degradation, and bundled fixtures when offline. Optional match monitor (`m`) detects running games and identifies your live League of Legends champion via the local *Live Client Data API* (`127.0.0.1:2999`).
+- **Bilingual (`en` / `es`):** Auto-detects your system locale, defaults to English, and pairs Data Dragon item/champion locales automatically.
+- **Update-aware without auto-updating:** `mobatui --version` prints version, commit, Go version, and platform. Startup checks GitHub Releases asynchronously and notifies if a newer version exists (disable with `-no-update-check` or `-offline`).
 
 ---
 
-## Requisitos e instalación
+## Quick install
 
-- **Go 1.27** o superior para compilar desde el código fuente.
-- Una **terminal con soporte Truecolor** (Kitty, Alacritty, WezTerm, Ghostty, Windows Terminal, iTerm2, etc.) para visualizar correctamente los iconos y retratos.
-- **Plataformas:** Linux es la plataforma principal; macOS y Windows están soportados en código y CI.
+**Requirements:**
+- A **Truecolor-capable terminal** (Kitty, Alacritty, WezTerm, Ghostty, Windows Terminal, iTerm2, etc.) for icons and portraits.
+- **Platforms:** Linux is the primary platform; macOS and Windows are supported in code and CI.
+
+### Homebrew (macOS / Linux)
+
+```bash
+brew install --cask eion21/tap/mobatui
+```
+
+Upgrade later with `brew upgrade --cask mobatui`.
+
+> **macOS first run:** Release binaries are not signed or notarized by Apple, so macOS will show a Gatekeeper warning the first time you run `mobatui`. Allow it once from *System Settings → Privacy & Security → "Open Anyway"*. Disabling Gatekeeper is not required.
+
+### Scoop (Windows)
+
+```powershell
+scoop bucket add eion21 https://github.com/Eion21/scoop-bucket
+scoop install eion21/mobatui
+```
+
+Upgrade later with `scoop update mobatui`.
+
+### Prebuilt binaries
+
+Download the archive for your platform from [GitHub Releases](https://github.com/Eion21/mobatui/releases/latest):
+
+| Platform | File |
+| --- | --- |
+| Linux x86-64 | `mobatui_<version>_linux_amd64.tar.gz` |
+| Linux ARM64 | `mobatui_<version>_linux_arm64.tar.gz` |
+| macOS Apple Silicon | `mobatui_<version>_darwin_arm64.tar.gz` |
+| macOS Intel | `mobatui_<version>_darwin_amd64.tar.gz` |
+| Windows x86-64 | `mobatui_<version>_windows_amd64.zip` |
+
+```bash
+tar -xzf mobatui_*_linux_amd64.tar.gz
+./mobatui
+```
+
+`.deb` packages are also available for Debian/Ubuntu and `.rpm` packages for Fedora/RHEL.
+
+### Via Go
+
+Requires **Go 1.27** or newer:
 
 ```bash
 go install github.com/Eion21/mobatui@latest
 mobatui
 ```
 
-O compilando desde el repositorio:
+### Build from source
 
 ```bash
 git clone https://github.com/Eion21/mobatui
@@ -83,157 +109,206 @@ go build -o mobatui .
 ./mobatui
 ```
 
-La caché se guarda en el directorio de caché del usuario (por defecto `~/.cache/mobatui` en Linux) y la configuración en `~/.config/mobatui/config.json`. No se escriben archivos dentro del repositorio.
+Cache is stored in your user cache directory (`~/.cache/mobatui` on Linux) and configuration in `~/.config/mobatui/config.json` (overridable via `MOBATUI_CONFIG`). No files are written inside the repository.
 
-> **Aviso sobre gestores de paquetes:** los manifiestos de **WinGet** y **Scoop** (y el *cask* de Homebrew) se generan con la release v0.2.2, pero **todavía no están publicados** en sus repositorios. Hasta que lo estén, instala desde el archivo publicado en la página de releases o con `go install`.
+> **WinGet status:** Manifests for **`Eion21.MOBATUI`** are prepared and validated locally, but have **not been submitted** to `microsoft/winget-pkgs` yet. On Windows, install via **Scoop** above or from the `.zip` in GitHub Releases.
 
-### Flags disponibles
+---
 
-| Flag | Por defecto | Descripción |
+## Features by game
+
+### Deadlock (via [deadlock-api.com](https://deadlock-api.com))
+- **Hybrid build generator:** Combines per-item statistics with a progression engine that respects upgrade chains, component consumption, and inventory limits.
+- **Phases and context:** Routes split into **EARLY / MID / LATE**, long-game extensions, and **situational** items grouped by role (anti-heal, physical/spirit defense, CC resistance, survivability, and extra damage).
+- **Real abilities:** Skill-up order mapped to the hero's actual keys (`signature1..4`), consolidating transformed forms into their 4 real slots.
+- **Meta and matchups:** Win-rate trends across patches, matchups, and synergies.
+
+### League of Legends (via [lolalytics.com](https://lolalytics.com))
+- **Everything in one place:** Item builds, rune pages (single-column below 90 cols, two panels from 90+), skill orders, and summoner spells.
+- **Wilson lower-bound ranking:** Prevents small samples with inflated win rates from outranking builds proven over tens of thousands of games.
+- **Purchase route & final inventory (`Route`):** Step-by-step purchase order with average timing, boots, explicit quest-slot inventory, and the exact reason when a sixth item is missing.
+- **Alternatives by role (`Alt.`):** Up to 12 distinct candidates grouped by category and balanced in rounds so no role is starved.
+
+---
+
+## Language & CLI flags
+
+MOBA TUI chooses its interface language in this exact order:
+
+1. `-lang en|es|auto` command-line flag
+2. `"lang"` field in `config.json` (e.g. `{ "lang": "es" }`)
+3. Environment variables: `MOBATUI_LANG`, `LC_ALL`, `LC_MESSAGES`, `LANGUAGE`, `LANG`
+4. Default fallback: **English (`en`)**
+
+When `-locale` is omitted, Riot Data Dragon automatically follows the active UI language (`en` → `en_US`, `es` → `es_ES`).
+
+### Quick CLI & direct jump
+
+Query a build right in your terminal (skips icon rendering), pipe JSON to scripts, or jump straight into the interactive TUI:
+
+```bash
+mobatui lol ahri                        # Plain/colored summary (auto-disables ANSI when piped or with NO_COLOR)
+mobatui lol "lee sin" jungle            # Multi-word name and explicit role
+mobatui deadlock abrams --json          # Structured JSON build report
+mobatui lol --json                      # Full roster JSON sorted by Wilson lower bound
+mobatui lol                             # Launch TUI directly on the LoL list
+mobatui lol ahri --tui                  # Jump straight into Ahri's interactive detail view
+```
+
+Flags work before or after positional arguments.
+
+| Flag | Default | Description |
 | --- | --- | --- |
-| `-version` / `--version` | — | Muestra versión, commit, Go y plataforma, y sale sin tocar caché ni red |
-| `-data` | `~/.cache/mobatui` | Directorio para la caché en tiempo de ejecución |
-| `-offline` | `false` | Modo sin red: usa únicamente caché local y fixtures (también desactiva el aviso de versión) |
-| `-no-update-check` | `false` | No comprobar si hay una versión nueva en GitHub |
-| `-refresh` | `false` | Invalida la caché estática antes de iniciar |
-| `-locale` | `es_ES` | Idioma de Data Dragon para League of Legends |
-| `-ugg` | `testdata/ugg` | Directorio de datos/dumps de u.gg |
-| `-deadlock` | `testdata/deadlock/builds` | Directorio de fixtures/builds de Deadlock |
+| `-version` / `--version` | — | Print version, commit, Go version, and platform, then exit without touching cache or network |
+| `-lang` | `""` (`auto`) | UI language: `en`, `es`, or `auto` |
+| `-locale` | matches `-lang` | Override Data Dragon locale for League of Legends (e.g. `en_US`, `es_ES`, `ko_KR`) |
+| `-json` | `false` | Print quick CLI output as JSON (requires a game argument) |
+| `-tui` | `false` | Open directly in the interactive TUI for the requested game/champion |
+| `-no-color` | `false` | Disable ANSI colors in quick CLI mode (also honors `NO_COLOR` and non-TTY stdout) |
+| `-data` | `~/.cache/mobatui` | Runtime cache directory |
+| `-offline` | `false` | Offline mode: use only local cache and fixtures (also disables the update notice) |
+| `-no-update-check` | `false` | Skip checking GitHub for a newer release |
+| `-refresh` | `false` | Invalidate static cache before starting |
+| `-ugg` | `testdata/ugg` | u.gg data/dumps directory |
+| `-deadlock` | `testdata/deadlock/builds` | Deadlock fixtures/builds directory |
 
 ---
 
-## Controles
+## Controls
 
-| Tecla | Acción |
+| Key | Action |
 | --- | --- |
-| `1` / `2`, `←` `→` | Seleccionar juego (`1` League of Legends, `2` Deadlock) |
-| `g` | Cambiar de juego rápidamente |
-| `enter` | Abrir héroe/campeón o abrir detalle del ítem seleccionado |
-| `escribir` | Filtrar la lista de héroes/campeones en tiempo real |
-| `tab` | Cambiar criterio de orden en la lista / cambiar pestaña en detalle |
-| `1`-`7` | Saltar directamente a una pestaña (LoL: `Ítems`, `Ruta`, `Alt.`, `Resumen`, `Runas`, `Habil.`, `Match.`) |
-| `←↑↓→`, `hjkl` | Mover selección entre tarjetas o filas |
-| `r` / `R` | Forzar recarga (o rotar rol adelante/atrás en vista de detalle) |
-| `u` | Plegar o desplegar tarjetas de mejora (Deadlock) |
-| `M` | Conmutar el inventario de BOTTOM entre antes y después de la misión |
-| `v` / `V` | Abrir la release nueva en el navegador / descartar el aviso |
-| `a` | Cambiar modo de retrato |
-| `m` | Activar o desactivar el monitor de juego |
-| `?` | Mostrar u ocultar la ayuda de atajos |
-| `q` / `ctrl+c` | Salir |
-| `esc` | Cerrar popup, limpiar filtro o volver atrás |
-| `rueda del ratón` | Desplazar vista |
+| `1` / `2`, `←` `→` | Select game (`1` League of Legends, `2` Deadlock) |
+| `enter` | Open hero/champion or open selected item detail |
+| `type` | Filter the hero/champion list in real time |
+| `tab` | Change sort criterion in the list / switch tab in detail view |
+| `1`-`7` | Jump directly to a tab (LoL: `Items`, `Route`, `Alt.`, `Summary`, `Runes`, `Skills`, `Match.`; Deadlock: `Items`, `Summary`, `Matchups`, `Abilities`) |
+| `←↑↓→`, `hjkl` | Move selection across cards or rows |
+| `r` / `R` | Force refresh (or rotate role forward/backward in detail view) |
+| `u` | Collapse or expand upgrade cards (Deadlock) |
+| `M` | Toggle the BOTTOM inventory between before and after the quest |
+| `v` / `V` | Open the new release in the browser / dismiss the notice (outside the search list) |
+| `a` | Change portrait mode |
+| `m` | Toggle the match monitor (on the game selector) |
+| `?` | Show or hide shortcut help |
+| `q` / `ctrl+c` | Quit (`q` on selector or loading screen; `ctrl+c` anywhere) |
+| `esc` | Close popup, clear filter, or go back (including returning to the game selector) |
+| `mouse wheel` | Scroll view |
 
 ---
 
-## ¿Cómo se calculan las builds?
+## How builds are computed
 
-El generador es deliberadamente conservador respecto a lo que afirma:
+The generator is deliberately conservative about what it claims:
 
 ```text
 ┌──────────────┐      ┌──────────────┐      ┌──────────────────┐
-│  APIs / HTML │ ───▶ │ Caché local  │ ───▶ │  Bubble Tea TUI  │
-│  (red/fix)   │      │ TTL + stale  │      │ vistas + tarjetas│
+│  APIs / HTML │ ───▶ │  Local cache │ ───▶ │  Bubble Tea TUI  │
+│ (net/fixt.)  │      │ TTL + stale  │      │ views + cards    │
 └──────────────┘      └──────────────┘      └──────────────────┘
         │                     ▲                        │
         └──── fallback ───────┘                        ▼
-                                   Selección → builds, skills, stats
+                                   Selection → builds, skills, stats
 ```
 
-1. **Ruta observada:** Secuencias de compra extraídas de partidas reales, ordenadas por precedencia de consenso.
-2. **Evaluación estadística:** Cada ítem candidato se evalúa según popularidad, frecuencia ajustada por fase, rendimiento ajustado, tamaño muestral, incertidumbre estadística y consistencia (mediante distribución posterior Beta-Binomial y cota inferior de Wilson).
-3. **Motor de progresión:** Valida que la secuencia sea mecánicamente comprable en partida (existencia de cadenas de mejora en el catálogo, consumo real de componentes, límite de ranuras de inventario y ausencia de ciclos).
-4. **Build híbrida:** Combina el respaldo estadístico con la validez mecánica, registrando el motivo de inclusión o exclusión de cada objeto.
+1. **Observed path:** Purchase sequences extracted from real matches, ordered by consensus precedence.
+2. **Statistical evaluation:** Each candidate item is scored by popularity, phase-adjusted frequency, adjusted performance, sample size, statistical uncertainty, and consistency (using a Beta-Binomial posterior and Wilson lower bound).
+3. **Progression engine:** Validates that the sequence is mechanically purchasable in-game (upgrade-chain existence in the catalog, real component consumption, inventory slot limits, and no cycles).
+4. **Hybrid build:** Combines statistical support with mechanical validity, recording the reason each item is included or excluded.
 
-> **Nota sobre el Win Rate:** Un porcentaje de victoria alto **no** se interpreta como causalidad. Los ítems caros comprados cuando un equipo ya va ganando tienen win rates inflados; el sistema corrige este sesgo en lugar de premiarlo.
+> **Note on Win Rate:** A high win rate is **not** interpreted as causation. Expensive items bought when a team is already ahead have inflated win rates; the system corrects for this bias instead of rewarding it.
 
-### Ruta sugerida y alternativas (League of Legends)
+### Suggested route and alternatives (League of Legends)
 
-La pestaña **`Ruta`** muestra el orden de compra y el inventario final; la pestaña **`Alt.`** agrupa candidatos por función.
+The **`Route`** tab shows purchase order and the final inventory; **`Alt.`** groups candidates by role.
 
-> **Importante — ruta compuesta, no secuencia observada.** Lolalytics publica `item1..item5` como *posiciones de compra independientes*: "qué se compra primero", "qué se compra segundo", etc. Cada paso es el objeto más frecuente en esa posición, pero **la ruta resultante no es la secuencia de ninguna partida real**. Por eso se rotula *"basada en compras observadas"*.
+> **Important — composed route, not an observed sequence.** Lolalytics publishes `item1..item5` as *independent purchase positions*: "what is bought first", "what is bought second", and so on. Each step is the most frequent item in that position, but **the resulting route is not the sequence of any real game**. It is therefore labelled *"based on observed purchases"*.
 
-Las combinaciones de tres objetos (`builtBootSet3`) se mantienen **fuera** del planificador: publican el mismo conjunto en varias permutaciones y su semántica no está demostrada, así que no se usan para inferir orden.
+Three-item combinations (`builtBootSet3`) stay **out** of the planner: they publish the same set in several permutations and their semantics are unproven, so they are never used to infer order.
 
-**Reglas de inventario y misión (temporada 2026):**
+**Inventory and quest rules (2026 season):**
 
-| Rol | Ranura de misión | Efecto |
+| Role | Quest slot | Effect |
 | --- | --- | --- |
-| BOTTOM | Botas | Antes de completarla las botas ocupan un espacio principal; después pasan a la ranura y quedan 6 espacios principales |
-| SUPPORT | Guardianes de control | El objeto de soporte y las botas ocupan espacios principales; **no** hereda la ranura de botas de BOTTOM |
-| MID | — | La misión mejora las botas Tier 2 a Tier 3, pero no libera espacio |
-| TOP / JUNGLE | — | Inventario normal de 6 espacios |
+| BOTTOM | Boots | Before completion boots take a main slot; afterwards they move to the quest slot and 6 main slots remain |
+| SUPPORT | Control wards | Support item and boots take main slots; it does **not** inherit BOTTOM's boots slot |
+| MID | — | The quest upgrades Tier 2 boots to Tier 3 but frees no slot |
+| TOP / JUNGLE | — | Normal 6-slot inventory |
 
-La tecla `M` conmuta la vista de BOTTOM entre antes y después de la misión. Es una **preferencia de vista**: la app no deduce el estado real de la partida. Cuando falta evidencia para el sexto objeto, el plan se declara **incompleto** con el motivo, en lugar de inventarlo.
+`M` toggles the BOTTOM view between before and after the quest. It is a **view preference**: the app never infers the real game state. When evidence for the sixth item is missing, the plan is declared **incomplete** with the reason instead of inventing it.
 
-### Fuentes y fallback
+### Sources and fallback
 
-- **Lolalytics** es la fuente principal: aporta posiciones de compra, botas, combinaciones y hechizos.
-- **u.gg** actúa de respaldo cuando Lolalytics no está disponible. **No publica tablas por posición**, así que con u.gg no se reconstruye la ruta: se muestran las estadísticas disponibles y se indica el motivo.
-- Un catálogo incompleto o un parche que no cuadra se informan por separado: *"parche incompatible"* (ningún id del catálogo) frente a *"N objetos no están en el catálogo"* (ids sueltos ausentes).
-- Los objetos de misión de soporte se identifican por id y se marcan como tales: **no se les inventa un minuto de compra**.
+- **Lolalytics** is the primary source: purchase positions, boots, combinations, and summoner spells.
+- **u.gg** is the fallback when Lolalytics is unavailable. It **publishes no per-position tables**, so no route is reconstructed: available stats are shown and the reason is stated.
+- An incomplete catalog and a mismatched patch are reported separately: *"incompatible patch"* (no catalog ID matches) versus *"N items missing from catalog"* (isolated absent IDs).
+- Support quest items are identified by ID and marked as such: **no purchase minute is invented for them**.
 
-### Niveles de confianza
+### Confidence levels
 
-- **Alta:** Muestra grande, intervalo de incertidumbre estrecho y consistencia en los datos.
-- **Moderada:** Datos utilizables, pero sin volumen suficiente para afirmaciones categóricas.
-- **Baja:** Se muestra por completitud; debe tomarse solo como referencia.
-
----
-
-## Limitaciones conocidas
-
-- **Consenso estadístico, no juego óptimo:** Las builds reflejan qué funciona en el agregado de partidas, no una garantía de victoria en una partida concreta.
-- **Cobertura de héroes en Deadlock:** El catálogo incluye 65 héroes; 44 cuentan con suficientes partidas en caché para generar rutas completas (el resto muestra estadísticas generales sin orden de compra, y 2 héroes en desarrollo aún no tienen kit publicado).
-- **Etiquetas situacionales:** Se derivan de propiedades verificables del objeto (nombre y categoría), no de un análisis causal contra héroes específicos.
-- **Dependencia de marcado en LoL:** Los datos de League of Legends se extraen del HTML renderizado de Lolalytics; cambios en su estructura web pueden requerir actualizar el parser.
-- **Ruta de LoL compuesta:** La ruta se construye con las posiciones de compra más frecuentes por separado; no representa una partida real. Con u.gg (respaldo) no hay posiciones y no se reconstruye ruta.
-- **Estado de misión manual en BOTTOM:** La app no puede conocer si completaste la misión; `M` es una preferencia de vista para alternar antes/después.
-- **Aviso de versión, no autoactualización:** La comprobación solo informa de que existe una release nueva; nunca descarga ni reemplaza el binario.
-- **Rutas de Deadlock y HTTP 504:** la API de muestras puede devolver error temporal. En ese caso se conservan las estadísticas generales y la ruta se reintenta al reabrir el héroe.
-- **Secuencia de habilidades de Kai'Sa:** Lolalytics publica una secuencia con seis puntos en Q y seis en E, imposible con el máximo de cinco. Se rechaza esa secuencia y se conserva la prioridad Q > E > W, que la fuente sirve aparte.
+- **High:** Large sample, narrow uncertainty interval, and consistent data.
+- **Moderate:** Usable data, but not enough volume for strong claims.
+- **Low:** Shown for completeness; treat as reference only.
 
 ---
 
-## Desarrollo
+## Known limitations
+
+- **Statistical consensus, not optimal play:** Builds reflect what works in aggregate, not a guaranteed win in any given match.
+- **Deadlock hero coverage:** The catalog includes 65 heroes; 44 have enough cached matches to generate full routes (the rest show general stats without a purchase order, and 2 in-development heroes do not yet have a published kit).
+- **Situational labels:** Derived from verifiable item properties (name and category), not causal analysis against specific heroes.
+- **LoL markup dependency:** League of Legends data is parsed from Lolalytics' rendered HTML; changes to their site structure may require parser updates.
+- **Composed LoL route:** Built from the most frequent purchase position for each slot; it does not represent a real game. With u.gg (fallback) there are no positions, so no route is built.
+- **Manual quest state in BOTTOM:** The app cannot know whether you completed the quest; `M` is a view preference.
+- **Deadlock routes and HTTP 504:** The sample API can fail temporarily. When it does, general stats are preserved and the route is retried when the hero is reopened.
+- **Kai'Sa skill sequence:** Lolalytics publishes a sequence with six points in Q and six in E, impossible with a maximum of five. That sequence is rejected and the Q > E > W priority is kept, which the source serves separately.
+- **Update notice, not self-update:** The check only reports that a newer release exists; it never downloads or replaces the binary.
+
+---
+
+## Development
 
 ```bash
-go test ./...                    # Suite completa (sin conexión a internet)
-go vet ./...                     # Análisis estático
-gofmt -l .                       # Verificación de formato (debe salir vacío)
-go run ./cmd/render deadlock     # Renderizado en texto plano para depurar layouts
+go test ./...                          # Full suite (offline)
+go vet ./...                           # Static analysis
+gofmt -l .                             # Format check (must be empty)
+go run ./cmd/render deadlock           # Plain-text layout render (Spanish default)
+MOBATUI_LANG=en go run ./cmd/render lol # Plain-text layout render (English)
 ```
 
-### Estructura del proyecto
+### Project structure
 
 ```text
 .
+├── main.go             # Entry point, CLI flags, i18n resolution
 ├── cmd/
-│   ├── mobatui/        # (o raíz con main.go) Punto de entrada principal
-│   └── render/         # Renderizador de texto/fixtures para pruebas de layout
+│   └── render/         # Plain-text/fixture renderer for layout checks
 ├── docs/
-│   └── screenshots/    # Capturas usadas en el README
+│   └── screenshots/    # Screenshots used in the READMEs
 ├── internal/
-│   ├── deadlock/       # Cliente API, rutas, evaluación y generador híbrido
-│   ├── progression/    # Catálogo, cadenas de mejora y simulación de inventario
-│   ├── lolalytics/     # Cliente de estadísticas de LoL
-│   ├── ddragon/        # Datos estáticos e imágenes de Data Dragon (validadas)
-│   ├── clean/          # Puntuación de Wilson y limpieza de builds
-│   ├── ui/             # Vistas Bubble Tea, tarjetas y navegación
-│   └── cache/          # Caché en disco (TTL, stale-if-error)
-└── testdata/           # Fixtures para tests y modo offline
+│   ├── i18n/           # Bilingual (en/es) selection and lookup
+│   ├── deadlock/       # API client, routes, evaluation, and hybrid generator
+│   ├── progression/    # Catalog, upgrade chains, and inventory simulation
+│   ├── lolalytics/     # LoL stats client
+│   ├── lolbuild/       # LoL route planning and 2026 quest slot rules
+│   ├── ddragon/        # Static data and Data Dragon images (validated)
+│   ├── clean/          # Wilson scoring and build cleanup
+│   ├── procmon/        # Game process monitor and LoL Live Client Data prober
+│   ├── ui/             # Bubble Tea views, cards, and navigation
+│   └── cache/          # On-disk cache (TTL, stale-if-error)
+└── testdata/           # Fixtures for tests and offline mode
 ```
 
 ---
 
-## Fuentes de datos y créditos
+## Data sources and credits
 
-- **Deadlock:** [deadlock-api.com](https://deadlock-api.com) (API comunitaria). Los datos e imágenes pertenecen a Valve.
-- **League of Legends:** [lolalytics.com](https://lolalytics.com) para estadísticas y [Data Dragon](https://developer.riotgames.com/docs/lol#data-dragon) para nombres e iconos.
-- **Live Client Data API** (`127.0.0.1:2999`) para detectar el campeón activo en partida.
+- **Deadlock:** [deadlock-api.com](https://deadlock-api.com) (community API). Data and images belong to Valve.
+- **League of Legends:** [lolalytics.com](https://lolalytics.com) for stats and [Data Dragon](https://developer.riotgames.com/docs/lol#data-dragon) for names and icons.
+- **Live Client Data API** (`127.0.0.1:2999`) to detect the active champion in-game.
 
-*Deadlock es una marca registrada de Valve Corporation. League of Legends y Riot Games son marcas registradas de Riot Games, Inc. Este proyecto no está afiliado, respaldado ni patrocinado por ninguna de las dos compañías.*
+*Deadlock is a trademark of Valve Corporation. League of Legends and Riot Games are trademarks of Riot Games, Inc. This project is not affiliated with, endorsed, or sponsored by either company.*
 
-## Licencia
+## License
 
-MIT — consulta el archivo [LICENSE](LICENSE). Los datos y recursos visuales de los juegos siguen siendo propiedad de sus respectivos dueños.
+MIT — see [LICENSE](LICENSE). Game data and visual assets remain the property of their respective owners.

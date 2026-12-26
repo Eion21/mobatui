@@ -24,6 +24,9 @@ func TestEventoPersonajeEnPie(t *testing.T) {
 	if view := app.View(); !strings.Contains(view, "Ahri") {
 		t.Errorf("el pie no muestra el personaje detectado: %q", view)
 	}
+	if footer := app.footer(); !strings.Contains(footer, "en juego") || !strings.Contains(footer, "Ahri") {
+		t.Errorf("footer() no muestra el campeón detectado: %q", footer)
+	}
 
 	// El cierre del juego limpia juego y personaje.
 	m, _ = app.Update(monEventMsg{procmon.Event{Type: procmon.Ended, Game: procmon.LOL}})
@@ -34,6 +37,9 @@ func TestEventoPersonajeEnPie(t *testing.T) {
 	}
 	if view := app.View(); strings.Contains(view, "detectado") {
 		t.Errorf("tras Ended el pie sigue mostrando detección: %q", view)
+	}
+	if footer := app.footer(); strings.Contains(footer, "en juego") || strings.Contains(footer, "Ahri") {
+		t.Errorf("tras Ended footer() sigue mostrando detección: %q", footer)
 	}
 }
 

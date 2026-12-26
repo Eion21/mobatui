@@ -4,7 +4,7 @@
 // estos tipos, y el resto de la aplicación solo consume model.
 package model
 
-import "fmt"
+import "github.com/Eion21/mobatui/internal/i18n"
 
 // Game identifica el juego de una build.
 type Game string
@@ -89,21 +89,21 @@ const (
 	TreeResolve     = 8400
 )
 
-// TreeName devuelve el nombre en español del árbol de runas.
+// TreeName devuelve el nombre del árbol de runas en el idioma activo.
 func TreeName(id int) string {
 	switch id {
 	case TreePrecision:
-		return "Precisión"
+		return i18n.Pick("Precisión", "Precision")
 	case TreeDomination:
-		return "Dominación"
+		return i18n.Pick("Dominación", "Domination")
 	case TreeSorcery:
-		return "Brujería"
+		return i18n.Pick("Brujería", "Sorcery")
 	case TreeInspiration:
-		return "Inspiración"
+		return i18n.Pick("Inspiración", "Inspiration")
 	case TreeResolve:
-		return "Valor"
+		return i18n.Pick("Valor", "Resolve")
 	}
-	return fmt.Sprintf("Árbol %d", id)
+	return i18n.Pickf("Árbol %d", "Tree %d", id)
 }
 
 // Stats es el par [partidas, victorias] sobre el que se calcula todo.
