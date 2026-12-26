@@ -144,15 +144,20 @@ When `-locale` is omitted, Riot Data Dragon automatically follows the active UI 
 
 ### Quick CLI & direct jump
 
-Query a build right in your terminal (skips icon rendering), pipe JSON to scripts, or jump straight into the interactive TUI:
+Query a build right in your terminal (skips icon rendering and uses targeted on-demand loading for single-champion and compare queries), export LoL Item Sets or Markdown, compare matchups, search who builds an item, or jump straight into the interactive TUI:
 
 ```bash
-mobatui lol ahri                        # Plain/colored summary (auto-disables ANSI when piped or with NO_COLOR)
-mobatui lol "lee sin" jungle            # Multi-word name and explicit role
-mobatui deadlock abrams --json          # Structured JSON build report
-mobatui lol --json                      # Full roster JSON sorted by Wilson lower bound
-mobatui lol                             # Launch TUI directly on the LoL list
-mobatui lol ahri --tui                  # Jump straight into Ahri's interactive detail view
+mobatui lol ahri                          # Plain/colored summary (auto-disables ANSI when piped or with NO_COLOR)
+mobatui lol "lee sin" jungle              # Multi-word name and explicit role
+mobatui lol ahri --itemset --out ahri.json # Export official LoL Item Set JSON
+mobatui lol ahri --md                     # Clean Markdown summary for Discord/notes
+mobatui compare lol ahri vs syndra        # Side-by-side comparison (also accepts --json / --out)
+mobatui item lol zhonya                   # Reverse lookup: which champions build an item
+mobatui completion zsh                    # Shell completion script (bash, zsh, fish, powershell)
+mobatui deadlock abrams --json            # Structured JSON build report
+mobatui lol --json                        # Full roster JSON sorted by Wilson lower bound
+mobatui lol                               # Launch TUI directly on the LoL list
+mobatui lol ahri --tui                    # Jump straight into Ahri's interactive detail view
 ```
 
 Flags work before or after positional arguments.
@@ -162,7 +167,10 @@ Flags work before or after positional arguments.
 | `-version` / `--version` | — | Print version, commit, Go version, and platform, then exit without touching cache or network |
 | `-lang` | `""` (`auto`) | UI language: `en`, `es`, or `auto` |
 | `-locale` | matches `-lang` | Override Data Dragon locale for League of Legends (e.g. `en_US`, `es_ES`, `ko_KR`) |
-| `-json` | `false` | Print quick CLI output as JSON (requires a game argument) |
+| `-json` | `false` | Print quick CLI / `compare` / `item` output as JSON |
+| `-itemset` | `false` | Export a LoL champion build as official Item Set JSON |
+| `-md` | `false` | Print a build summary as clean Markdown |
+| `-out` | `""` | Write CLI output atomically to a file |
 | `-tui` | `false` | Open directly in the interactive TUI for the requested game/champion |
 | `-no-color` | `false` | Disable ANSI colors in quick CLI mode (also honors `NO_COLOR` and non-TTY stdout) |
 | `-data` | `~/.cache/mobatui` | Runtime cache directory |
@@ -179,20 +187,25 @@ Flags work before or after positional arguments.
 | Key | Action |
 | --- | --- |
 | `1` / `2`, `←` `→` | Select game (`1` League of Legends, `2` Deadlock) |
-| `enter` | Open hero/champion or open selected item detail |
+| `enter` | Open hero/champion, open selected item detail, or jump to an opponent/ally from Matchups |
 | `type` | Filter the hero/champion list in real time |
-| `tab` | Change sort criterion in the list / switch tab in detail view |
+| `0`-`5` / `[` `]` | Filter the LoL champion list by role (`ALL`, `TOP`, `JG`, `MID`, `ADC`, `SUP`) |
+| `*` / `f` / `ctrl+f` | Toggle favorite (`*` in list, `f`/`*` in detail) / show favorites only (`ctrl+f` in list) |
+| `=` / `c` | Open side-by-side comparison (`=` in list, `c` in detail; inside compare: `r`/`R` left role, `[`/`]` right role, `x` swap, `y` copy) |
+| `:` / `w` | Reverse item lookup — who builds an item (`:` in list, `w` inside item popup) |
+| `y` / `e` | Copy build as Markdown to clipboard (`y`) / export LoL Item Set or Deadlock JSON (`e`) in detail view |
+| `tab` | Change sort criterion in the list / switch tab in detail view / cycle matched item in item search |
 | `1`-`7` | Jump directly to a tab (LoL: `Items`, `Route`, `Alt.`, `Summary`, `Runes`, `Skills`, `Match.`; Deadlock: `Items`, `Summary`, `Matchups`, `Abilities`) |
-| `←↑↓→`, `hjkl` | Move selection across cards or rows |
+| `←↑↓→`, `hjkl` | Move selection across cards or rows (arrows in Matchups jumpable columns) |
 | `r` / `R` | Force refresh (or rotate role forward/backward in detail view) |
 | `u` | Collapse or expand upgrade cards (Deadlock) |
 | `M` | Toggle the BOTTOM inventory between before and after the quest |
-| `v` / `V` | Open the new release in the browser / dismiss the notice (outside the search list) |
+| `v` / `V` | Open the new release in the browser / dismiss the notice (outside text inputs) |
 | `a` | Change portrait mode |
 | `m` | Toggle the match monitor (on the game selector) |
 | `?` | Show or hide shortcut help |
 | `q` / `ctrl+c` | Quit (`q` on selector or loading screen; `ctrl+c` anywhere) |
-| `esc` | Close popup, clear filter, or go back (including returning to the game selector) |
+| `esc` | Close popup, clear filter, return to previous champion from Matchups, or go back |
 | `mouse wheel` | Scroll view |
 
 ---
