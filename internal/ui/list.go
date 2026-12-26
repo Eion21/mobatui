@@ -440,8 +440,8 @@ func (bl buildList) Update(msg tea.Msg) (buildList, tea.Cmd) {
 }
 
 func (bl *buildList) Resize(w, h int) {
-	// Reserva 5 líneas de cabecera y pie.
-	bl.Model.SetSize(w, max(6, h-5))
+	// Reserve 6 lines for breadcrumb header, filter toolbar, and footer.
+	bl.Model.SetSize(w, max(6, h-6))
 }
 
 // pct formatea 0.539 → "53.9%".

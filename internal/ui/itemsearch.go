@@ -406,16 +406,23 @@ func (v itemSearchView) Update(msg tea.Msg) (itemSearchView, *ItemBuilderEntry, 
 }
 
 func (v itemSearchView) View() string {
+	panelW := min(88, max(44, v.width-4))
+	if v.width <= 0 {
+		panelW = 72
+	}
+	innerW := max(30, panelW-6)
+
 	var lines []string
 	title := i18n.Pick("¿Quién usa este ítem?", "Who builds this item?")
 	lines = append(lines, stTitle.Render(title))
 	lines = append(lines, stValue.Render(i18n.Pick("buscar ítem: ", "search item: "))+v.query+stDim.Render("▏"))
+	lines = append(lines, lipgloss.NewStyle().Foreground(colBorder).Render(strings.Repeat("─", innerW)))
 	if len(v.matches) > 0 {
 		matchHint := v.matches[v.itemIdx].Name
 		if len(v.matches) > 1 {
-			matchHint += i18n.Pickf("  (%d/%d · tab cambia)", "  (%d/%d · tab cycles)", v.itemIdx+1, len(v.matches))
+			matchHint += i18n.Pickf("  (%d/%d · tab)", "  (%d/%d · tab)", v.itemIdx+1, len(v.matches))
 		}
-		lines = append(lines, stSection.Render("◆ "+matchHint))
+		lines = append(lines, stSection.Render("◆ "+truncate(matchHint, innerW-2)))
 	} else {
 		lines = append(lines, stDim.Render(i18n.Pick("Sin ítems coincidentes.", "No matching items.")))
 	}
@@ -433,20 +440,18 @@ func (v itemSearchView) View() string {
 		if v.session != nil && v.session.Game == model.GameLoL && e.Role != "" {
 			who += " (" + roleShort(model.Role(e.Role)) + ")"
 		}
-		row := fmt.Sprintf("%-24s  WR %s · pick %s · %s",
-			truncate(who, 24), pct(e.WinRate), pct(e.PickRate), e.Slot)
+		whoCol := fmt.Sprintf("%-24s", truncate(who, 24))
+		wrTxt := wrStyle(e.WinRate, e.Games).Render("WR " + pct(e.WinRate))
+		metaTxt := stDim.Render(fmt.Sprintf(" · pick %s · %s", pct(e.PickRate), e.Slot))
 		if i == v.rowIdx {
-			lines = append(lines, lipgloss.NewStyle().Foreground(colGoldLight).Bold(true).Render("▸ "+row))
+			lines = append(lines,
+				lipgloss.NewStyle().Foreground(colGoldLight).Bold(true).Render("▸ "+whoCol)+"  "+wrTxt+metaTxt)
 		} else {
-			lines = append(lines, "  "+stKeyName.Render(row))
+			lines = append(lines, "  "+stKeyName.Render(whoCol)+"  "+wrTxt+metaTxt)
 		}
 	}
 	if len(v.report.Builders) == 0 && len(v.matches) > 0 {
 		lines = append(lines, stDim.Render(i18n.Pick("Ninguna build registrada usa este ítem.", "No loaded build uses this item.")))
 	}
-	lines = append(lines, "", stDim.Render(i18n.Pick(
-		"↑↓ seleccionar · enter abrir build · tab otro ítem · esc volver",
-		"↑↓ select · enter open build · tab next item · esc back",
-	)))
-	return stPanel.Render(keepPanelBG(strings.Join(lines, "\n")))
+	return stPanel.Width(max(32, panelW-2)).MaxWidth(panelW).Render(keepPanelBG(strings.Join(lines, "\n")))
 }

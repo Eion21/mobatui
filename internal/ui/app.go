@@ -764,6 +764,7 @@ type App struct {
 	loader        Loader
 	help          help.Model
 	showHelp      bool
+	palette       paletteModel
 	toast         string
 	toastID       int             // id del aviso vigente (ver toastCmd)
 	progress      progressCh      // avisos de la carga en curso (nil si ninguna)
@@ -908,70 +909,58 @@ func bind(keys []string, helpKey, esDesc, enDesc string) key.Binding {
 func (a App) shortHelp() []key.Binding {
 	open := bind([]string{"enter"}, "enter", "abrir", "open")
 	detail := bind([]string{"enter"}, "enter", "detalle", "details")
-	nav := bind([]string{"up", "down", "left", "right", "k", "j", "h", "l"}, "←↑↓→ hjkl", "tarjeta", "card")
+	nav := bind([]string{"up", "down", "left", "right", "k", "j", "h", "l"}, "←↑↓→", "tarjeta", "card")
 	filter := bind([]string{"/"}, i18n.Pick("escribe", "type"), "filtrar", "filter")
+	paletteKey := bind([]string{"ctrl+k"}, "ctrl+k", "acciones", "actions")
 	tab := bind([]string{"tab", "1", "2", "3", "4"}, "tab/1-4", "pestaña", "tab")
 	tabLol := bind([]string{"tab", "1", "2", "3", "4", "5", "6", "7"}, "tab/1-7", "pestaña", "tab")
-	role := bind([]string{"r", "R", "[", "]"}, "r/R", "rol", "role")
-	art := bind([]string{"a"}, "a", "retrato", "portrait")
+	role := bind([]string{"r", "R"}, "r", "rol", "role")
 	hlp := bind([]string{"?"}, "?", "ayuda", "help")
 	back := bind([]string{"esc"}, "esc", "volver", "back")
 	quit := bind([]string{"q", "ctrl+c"}, "q", "salir", "quit")
-	quitList := bind([]string{"ctrl+c"}, "ctrl+c", "salir", "quit")
-	monitor := bind([]string{"m"}, "m", "monitor de juegos", "match monitor")
+	monitor := bind([]string{"m"}, "m", "monitor", "monitor")
 	sortKey := bind([]string{"tab"}, "tab", "orden", "sort")
 	pick := bind([]string{"left", "right", "up", "down"}, "←→", "elegir", "select")
-	listNav := bind([]string{"up", "down"}, "↑↓", "navegar", "navigate")
-	mission := bind([]string{"M"}, "M", "misión", "quest")
+	listNav := bind([]string{"up", "down"}, "↑↓", "elegir", "select")
 
 	switch a.screen {
 	case screenPick:
 		return []key.Binding{pick, open, monitor, hlp, quit}
 	case screenList:
-		fav := bind([]string{"*"}, "*", "fav", "fav")
-		cmp := bind([]string{"="}, "=", "comparar", "compare")
-		itemFind := bind([]string{":"}, ":", "ítems", "items")
-		return []key.Binding{listNav, detail, filter, sortKey, fav, cmp, itemFind, back, hlp, quitList}
+		return []key.Binding{filter, open, sortKey, paletteKey, hlp}
 	case screenDetail:
 		tabKey := tab
 		if a.detail.session != nil && a.detail.session.Game == model.GameLoL {
 			tabKey = tabLol
 		}
-		fav := bind([]string{"f", "*"}, "f", "fav", "fav")
-		copyKey := bind([]string{"y"}, "y", "copiar", "copy")
-		exportKey := bind([]string{"e"}, "e", "exportar", "export")
-		cmp := bind([]string{"c"}, "c", "comparar", "compare")
-		base := []key.Binding{tabKey, role, fav, copyKey, exportKey, cmp, hlp, back}
-		// La tecla de misión solo tiene efecto en BOTTOM de LoL.
-		if a.detail.session != nil && a.detail.session.Game == model.GameLoL {
-			if cb := a.detail.CurrentBuild(); cb != nil && cb.Role == model.RoleBottom {
-				base = []key.Binding{tab, mission, role, fav, copyKey, exportKey, cmp, hlp, back}
-			}
-		}
 		if a.detail.tab == 0 {
-			return append([]key.Binding{nav, detail}, base...)
+			return []key.Binding{nav, detail, tabKey, paletteKey, back}
 		}
-		if a.detail.tab == lastTab(&a.detail) {
-			return append([]key.Binding{art}, base...)
+		if a.detail.isMatchupsTab() {
+			rival := bind([]string{"enter"}, "enter", "rival", "jump")
+			return []key.Binding{nav, rival, paletteKey, back, hlp}
 		}
-		return base
+		if a.detail.session != nil && a.detail.session.Game == model.GameLoL {
+			return []key.Binding{tabKey, role, paletteKey, back, hlp}
+		}
+		return []key.Binding{tabKey, paletteKey, back, hlp}
 	case screenCompare:
 		if a.compare.picking {
-			return []key.Binding{listNav, open, filter, sortKey, back, hlp}
+			return []key.Binding{filter, bind([]string{"enter"}, "enter", "elegir", "select"), back}
 		}
 		return []key.Binding{
 			bind([]string{"r", "R"}, "r/R", "rol izq", "left role"),
 			bind([]string{"[", "]"}, "[/]", "rol der", "right role"),
-			bind([]string{"x"}, "x", "intercambiar", "swap"),
-			bind([]string{"c"}, "c", "cambiar", "pick"),
-			bind([]string{"y"}, "y", "copiar", "copy"),
+			bind([]string{"x"}, "x", "invertir", "swap"),
+			paletteKey,
 			back,
 		}
 	case screenItemSearch:
 		return []key.Binding{
+			bind([]string{"/"}, i18n.Pick("escribe", "type"), "ítem", "item"),
 			listNav,
-			detail,
-			bind([]string{"tab"}, "tab", "otro ítem", "next item"),
+			open,
+			bind([]string{"tab"}, "tab", "otro", "next"),
 			back,
 		}
 	}
@@ -1218,12 +1207,34 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, artCmd
 
 	case tea.MouseMsg:
+		if a.palette.open || a.showHelp {
+			return a, nil
+		}
 		// La rueda va siempre al detalle (scroll del viewport); los
 		// clics, solo con el botón izquierdo.
 		if a.screen == screenDetail {
 			a.detail, _ = a.detail.Update(m)
 			if m.Action == tea.MouseActionPress && m.Button == tea.MouseButtonLeft {
 				a.detail = a.detail.handleMouse(m)
+			}
+		} else if a.screen == screenList && m.Action == tea.MouseActionPress && m.Button == tea.MouseButtonLeft {
+			if z := zoneMgr.Get("list-fav"); !z.IsZero() && z.InBounds(m) {
+				if a.list.ToggleFavOnly() {
+					return a, toastCmd(i18n.Pick("Solo favoritos", "Favorites only"))
+				}
+				return a, toastCmd(i18n.Pick("Todos", "All"))
+			}
+			if a.session != nil && a.session.Game == model.GameLoL {
+				if z := zoneMgr.Get("list-role:ALL"); !z.IsZero() && z.InBounds(m) {
+					a.list.SetRoleFilter("")
+					return a, toastCmd(i18n.Pick("Rol: Todos", "Role: All"))
+				}
+				for _, r := range model.AllRoles {
+					if z := zoneMgr.Get("list-role:" + r.String()); !z.IsZero() && z.InBounds(m) {
+						a.list.SetRoleFilter(r)
+						return a, toastCmd(i18n.Pick("Rol: ", "Role: ") + roleShort(r))
+					}
+				}
 			}
 		}
 
@@ -1438,9 +1449,29 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, nil
 
 	case tea.KeyMsg:
+		if a.palette.open {
+			if m.String() == "ctrl+c" {
+				if a.monStop != nil {
+					a.monStop()
+				}
+				return a, tea.Quit
+			}
+			picked, _ := a.palette.Update(m)
+			if picked != nil {
+				return a.execPaletteAction(picked.ID)
+			}
+			return a, nil
+		}
 		// El overlay de ayuda se cierra con cualquier tecla.
 		if a.showHelp {
 			a.showHelp = false
+			return a, nil
+		}
+		if m.String() == "ctrl+k" && !(a.screen == screenLoading && a.errMsg == "") {
+			if a.screen == screenDetail && a.detail.popupOpen() {
+				a.detail.showItem = false
+			}
+			a.palette.openWith(a.paletteActions())
 			return a, nil
 		}
 		if m.String() == "?" {
@@ -1932,6 +1963,9 @@ func (a App) updatePick(msg tea.Msg) (App, tea.Cmd) {
 }
 
 func (a App) View() string {
+	if a.palette.open {
+		return a.clip(a.palette.View(a.width, a.height))
+	}
 	if a.showHelp {
 		return a.clip(a.helpView())
 	}
@@ -1952,7 +1986,7 @@ func (a App) View() string {
 	case screenLoading:
 		v = a.loadingView()
 	case screenList:
-		v = a.header() + a.listMeta() + "\n" + a.listScreenView() + "\n" + a.hintLine() + a.footer()
+		v = zoneMgr.Scan(a.header() + "\n" + a.listMeta() + "\n" + a.listScreenView() + "\n" + a.hintLine() + a.footer())
 	case screenDetail:
 		v = a.header() + "\n" + a.detail.View() + "\n" + a.footer()
 	case screenCompare:
@@ -1972,28 +2006,137 @@ func (a App) clip(v string) string {
 	return lipgloss.NewStyle().MaxWidth(a.width).Render(v)
 }
 
-// helpView: overlay centrado con todos los atajos agrupados.
+// helpView: overlay centrado con llamada a ctrl+k y 4 secciones claras.
 func (a App) helpView() string {
-	body := a.help.FullHelpView(a.fullHelp())
-	box := stPanel.Render(
-		stTitle.Render(i18n.Pick(" AYUDA ", " HELP ")) + "\n\n" + body +
-			"\n\n" + stDim.Render(i18n.Pick("cualquier tecla cierra", "press any key to close")))
+	type helpRow struct{ key, desc string }
+	type helpGroup struct {
+		title string
+		rows  []helpRow
+	}
+	groups := []helpGroup{
+		{
+			title: i18n.Pick("NAVEGACIÓN", "NAVIGATION"),
+			rows: []helpRow{
+				{"←↑↓→ hjkl", i18n.Pick("mover tarjeta", "move card")},
+				{"↑↓", i18n.Pick("navegar lista", "navigate list")},
+				{"enter", i18n.Pick("abrir / detalle", "open / details")},
+				{"tab / 1-7", i18n.Pick("cambiar pestaña", "switch tab")},
+				{"←→ / 1-2", i18n.Pick("elegir juego", "select game")},
+			},
+		},
+		{
+			title: i18n.Pick("FILTROS Y FAVORITOS", "FILTERS & FAVORITES"),
+			rows: []helpRow{
+				{i18n.Pick("escribe", "type"), i18n.Pick("filtrar lista", "filter list")},
+				{"0-5 / []", i18n.Pick("rol (lista LoL)", "role (LoL list)")},
+				{"r / R", i18n.Pick("cambiar rol", "cycle role")},
+				{"* / f", i18n.Pick("favorito", "favorite")},
+				{"ctrl+f", i18n.Pick("solo favoritos", "favorites only")},
+			},
+		},
+		{
+			title: i18n.Pick("ACCIONES DE BUILD", "BUILD ACTIONS"),
+			rows: []helpRow{
+				{"c / =", i18n.Pick("comparar lado a lado", "compare side by side")},
+				{": / w", i18n.Pick("buscar por ítem", "reverse item lookup")},
+				{"y", i18n.Pick("copiar Markdown", "copy Markdown")},
+				{"e", i18n.Pick("exportar JSON", "export JSON")},
+				{"a", i18n.Pick("modo de retrato", "portrait mode")},
+			},
+		},
+		{
+			title: "GLOBAL",
+			rows: []helpRow{
+				{"ctrl+k", i18n.Pick("menú de acciones", "command palette")},
+				{"g", i18n.Pick("cambiar juego", "switch game")},
+				{"r", i18n.Pick("recargar (selector)", "reload (selector)")},
+				{"m", i18n.Pick("monitor de juegos", "match monitor")},
+				{"? / esc / q", i18n.Pick("ayuda / volver / salir", "help / back / quit")},
+			},
+		},
+	}
+
+	renderGroup := func(g helpGroup, colW int) string {
+		lines := []string{stSection.Render(g.title)}
+		for _, r := range g.rows {
+			badge := stKeyBadge.Render(r.key)
+			bw := lipgloss.Width(badge)
+			pad := max(1, 14-bw)
+			descW := max(10, colW-bw-pad)
+			lines = append(lines, badge+strings.Repeat(" ", pad)+stDim.Render(truncate(r.desc, descW)))
+		}
+		return lipgloss.NewStyle().Width(colW).Render(strings.Join(lines, "\n"))
+	}
+
+	calloutTxt := i18n.Pick(
+		"⌘ Pulsa ctrl+k en cualquier pantalla para abrir el menú de acciones",
+		"⌘ Press ctrl+k on any screen to open the actions palette",
+	)
+	if a.width > 0 {
+		calloutTxt = truncate(calloutTxt, max(28, a.width-12))
+	}
+	callout := stPillActive.Render(calloutTxt)
+
+	var body string
+	if a.width >= 90 {
+		colW := min(38, max(32, (a.width-14)/2))
+		row1 := lipgloss.JoinHorizontal(lipgloss.Top, renderGroup(groups[0], colW), "   ", renderGroup(groups[1], colW))
+		row2 := lipgloss.JoinHorizontal(lipgloss.Top, renderGroup(groups[2], colW), "   ", renderGroup(groups[3], colW))
+		body = row1 + "\n\n" + row2
+	} else {
+		colW := 36
+		if a.width > 0 {
+			colW = max(28, min(46, a.width-10))
+		}
+		parts := make([]string, 0, len(groups))
+		for _, g := range groups {
+			parts = append(parts, renderGroup(g, colW))
+		}
+		body = strings.Join(parts, "\n\n")
+	}
+
+	content := stTitle.Render(i18n.Pick(" AYUDA ", " HELP ")) + "\n\n" +
+		callout + "\n\n" +
+		body + "\n\n" +
+		stDim.Render(i18n.Pick("cualquier tecla cierra", "press any key to close"))
+	box := stPanel.Render(keepPanelBG(content))
 	return lipgloss.Place(max(a.width, 40), max(a.height, 16),
 		lipgloss.Center, lipgloss.Center, box)
 }
 
 func (a App) pickView() string {
+	subtitleFor := func(id model.Game) string {
+		switch id {
+		case model.GameLoL:
+			return i18n.Pick("Runas, rutas de compra y matchups", "Runes, purchase paths and matchups")
+		case model.GameDeadlock:
+			return i18n.Pick("Meta, ítems por fase y tendencias", "Meta builds, phase items and trends")
+		default:
+			return ""
+		}
+	}
+
 	var rows []string
 	for i, g := range game.All {
-		var name string
-		if i == a.pickIdx {
-			name = lipgloss.NewStyle().
-				Background(colBorder).Foreground(colGoldLight).Bold(true).
-				Render(fmt.Sprintf(" ▸ %s (%d) ", g.Name, i+1))
-		} else {
-			name = "   " + stKeyName.Render(g.Name) + stDim.Render(fmt.Sprintf("  (%d)", i+1))
+		favCount := len(a.cfg.FavoritesFor(string(g.ID)))
+		favBadge := ""
+		if favCount > 0 {
+			favBadge = "  " + stValue.Render(fmt.Sprintf("★ %d", favCount))
 		}
-		rows = append(rows, name)
+		var title string
+		if i == a.pickIdx {
+			title = lipgloss.NewStyle().
+				Background(colBorder).Foreground(colGoldLight).Bold(true).
+				Render(fmt.Sprintf(" ▸ %s (%d) ", g.Name, i+1)) + favBadge
+		} else {
+			title = "   " + stKeyName.Render(g.Name) + stDim.Render(fmt.Sprintf("  (%d)", i+1)) + favBadge
+		}
+		sub := subtitleFor(g.ID)
+		if sub != "" {
+			rows = append(rows, title+"\n     "+stDim.Render(sub))
+		} else {
+			rows = append(rows, title)
+		}
 	}
 	mon := stValue.Render(i18n.Pick("activo", "on"))
 	if a.cfg.MonitorOff {
@@ -2006,10 +2149,14 @@ func (a App) pickView() string {
 			det += stValue.Render(" · " + a.detectedChamp)
 		}
 	}
-	return stPanel.Render(
+	box := stPanel.Render(keepPanelBG(
 		stLogo.Render("MOBA TUI") + " " + stSubtitle.Render(i18n.Pick("builds y estadísticas en tu terminal", "builds and stats in your terminal")) + "\n\n" +
-			strings.Join(rows, "\n") + "\n\n" +
-			stHelp.Render(i18n.Pick("? todos los atajos · enter abre el seleccionado · m monitor: ", "? all shortcuts · enter opens selected · m monitor: ")) + mon + det)
+			strings.Join(rows, "\n\n") + "\n\n" +
+			stHelp.Render(i18n.Pick("ctrl+k acciones · ? atajos · enter abrir · m monitor: ", "ctrl+k actions · ? shortcuts · enter open · m monitor: ")) + mon + det))
+	if a.width >= 60 && a.height >= 14 {
+		return lipgloss.Place(a.width, a.height, lipgloss.Center, lipgloss.Center, box)
+	}
+	return box
 }
 
 func (a App) loadingView() string {
@@ -2038,39 +2185,120 @@ func (a App) progressBar() string {
 }
 
 func (a App) header() string {
-	g := a.session.Game.DisplayName()
-	return stLogo.Render("◈ MOBA TUI") + " " +
-		stTitle.Render("· "+g) + " " +
-		stDim.Render(i18n.Pick("─ datos depurados por score de Wilson", "─ data ranked by Wilson lower bound"))
-}
-
-// footer contextual: estado + aviso temporal + atajos que aplican en
-// la pantalla actual (bubbles/help trunca al ancho solo).
-// listMeta: contador filtrado/total y orden activo para la cabecera
-// de la lista.
-func (a App) listMeta() string {
-	vis, total := a.list.Counts()
-	meta := stDim.Render(i18n.Pickf("   %d de %d · Orden: ", "   %d of %d · Sort: ", vis, total)) +
-		stValue.Render(sortModeLabel(a.list.sortMode)) +
-		stDim.Render(" (tab)")
-	if a.session != nil && a.session.Game == model.GameLoL {
-		rf := a.list.RoleFilter()
-		var pills []string
-		addPill := func(label string, active bool) {
-			if active {
-				pills = append(pills, lipgloss.NewStyle().Foreground(colGoldLight).Bold(true).Render(label))
-			} else {
-				pills = append(pills, stDim.Render(label))
+	g := ""
+	if a.session != nil {
+		g = a.session.Game.DisplayName()
+	}
+	left := stLogo.Render("◈ MOBA TUI")
+	if g != "" {
+		left += stDim.Render(" › ") + stTitle.Render(g)
+	}
+	switch a.screen {
+	case screenDetail:
+		if a.detail.champ != nil {
+			name := a.detail.champ.Name
+			if a.session != nil && a.session.Game == model.GameLoL {
+				if cb := a.detail.CurrentBuild(); cb != nil && cb.Role != "" {
+					name += " (" + roleShort(cb.Role) + ")"
+				}
+			}
+			left += stDim.Render(" › ") + stTitle.Render(name)
+			if len(a.detailHistory) > 0 {
+				left += stValue.Render(fmt.Sprintf(" [← %d]", len(a.detailHistory)))
 			}
 		}
-		addPill(i18n.Pick("TODOS", "ALL"), rf == "")
-		for _, r := range model.AllRoles {
-			addPill(roleShort(r), rf == r)
-		}
-		meta += stDim.Render("  │  ") + strings.Join(pills, " ") + stDim.Render(" (0-5/[])")
+	case screenCompare:
+		left += stDim.Render(" › ") + stTitle.Render(i18n.Pick("Comparar", "Compare"))
+	case screenItemSearch:
+		left += stDim.Render(" › ") + stTitle.Render(i18n.Pick("Buscar ítem", "Item lookup"))
 	}
-	if a.list.FavOnly() {
-		meta += stValue.Render(" · ★")
+
+	var right string
+	if a.width == 0 || a.width >= 76 {
+		var rParts []string
+		patch := ""
+		if a.session != nil {
+			patch = a.session.Version
+			if a.screen == screenDetail {
+				if cb := a.detail.CurrentBuild(); cb != nil && cb.Patch != "" {
+					patch = cb.Patch
+				}
+			}
+		}
+		if patch != "" {
+			rParts = append(rParts, stDim.Render(patch))
+		}
+		if a.detected != "" {
+			live := "● " + a.detected.DisplayName()
+			if a.detectedChamp != "" {
+				live += " · " + a.detectedChamp
+			}
+			rParts = append(rParts, stValue.Render(live))
+		}
+		if len(rParts) > 0 {
+			right = strings.Join(rParts, stDim.Render("  "))
+		}
+	}
+
+	if a.width <= 0 {
+		line := left
+		if right != "" {
+			line += "  " + right
+		}
+		return stTopBar.Render(keepPanelBG(line))
+	}
+
+	innerW := max(1, a.width-2)
+	lw := lipgloss.Width(left)
+	if right != "" {
+		rw := lipgloss.Width(right)
+		if lw+2+rw > innerW {
+			// Recorta primero el lado derecho: si no cabe, se omite para
+			// mantener legible el breadcrumb en una sola línea.
+			right = ""
+		}
+	}
+	if right != "" {
+		gap := innerW - lw - lipgloss.Width(right)
+		return stTopBar.Width(a.width).Render(keepPanelBG(left + strings.Repeat(" ", max(2, gap)) + right))
+	}
+	return stTopBar.Width(a.width).MaxWidth(a.width).Render(keepPanelBG(left))
+}
+
+// listMeta: contador filtrado/total, orden y píldoras clicables de rol y
+// favoritos debajo de la barra superior.
+func (a App) listMeta() string {
+	vis, total := a.list.Counts()
+	wideHints := a.width == 0 || a.width >= 94
+	meta := stDim.Render(i18n.Pickf("   %d de %d · Orden: ", "   %d of %d · Sort: ", vis, total)) +
+		stValue.Render(sortModeLabel(a.list.sortMode))
+	if wideHints {
+		meta += stDim.Render(" (tab)")
+	}
+	pill := func(label string, active bool) string {
+		if active {
+			return stPillActive.Render(label)
+		}
+		return stPillInactive.Render(label)
+	}
+	var pills []string
+	if a.session != nil && a.session.Game == model.GameLoL {
+		rf := a.list.RoleFilter()
+		pills = append(pills, zoneMgr.Mark("list-role:ALL", pill(i18n.Pick("TODOS", "ALL"), rf == "")))
+		for _, r := range model.AllRoles {
+			pills = append(pills, zoneMgr.Mark("list-role:"+r.String(), pill(roleShort(r), rf == r)))
+		}
+	}
+	favLabel := "★"
+	if a.session != nil {
+		if n := len(a.cfg.FavoritesFor(string(a.session.Game))); n > 0 {
+			favLabel = fmt.Sprintf("★ %d", n)
+		}
+	}
+	pills = append(pills, zoneMgr.Mark("list-fav", pill(favLabel, a.list.FavOnly())))
+	meta += stDim.Render(" │ ") + strings.Join(pills, "")
+	if wideHints && a.session != nil && a.session.Game == model.GameLoL {
+		meta += stDim.Render(" (0-5/[])")
 	}
 	return meta
 }
@@ -2081,41 +2309,101 @@ func (a App) hintLine() string {
 		return ""
 	}
 	return stHelp.Render(i18n.Pick(
-		"  Pulsa ? para ver todos los atajos · enter abre el campeón\n",
-		"  Press ? for all shortcuts · enter opens the champion\n",
-	))
+		"  Pulsa ctrl+k para todas las acciones · ? ayuda · enter abre el campeón",
+		"  Press ctrl+k for all actions · ? help · enter opens the champion",
+	)) + "\n"
 }
 
+// footer contextual: estado (o aviso temporal), insignia compacta de
+// versión y hasta 5 atajos de la pantalla actual.
 func (a App) footer() string {
-	toastPart := ""
-	if a.toast != "" {
-		toastPart = stValue.Render("· " + a.toast + " ")
+	leftText := a.status
+	isToast := a.toast != ""
+	if isToast {
+		leftText = "● " + a.toast
 	}
-	detected := ""
-	if a.detected != "" {
-		label := "● " + a.detected.DisplayName() + i18n.Pick(" en juego", " running")
-		if a.detectedChamp != "" {
-			label += " · " + a.detectedChamp
+	renderLeft := func(txt string) string {
+		if txt == "" {
+			return ""
 		}
-		detected = stValue.Render(label + " ")
+		if isToast {
+			return stValue.Render(txt)
+		}
+		return stStatusBar.Render(txt)
 	}
-	// Aviso de versión: discreto y persistente hasta que se descarte.
+	left := renderLeft(leftText)
+
+	// Aviso de versión: compacto y persistente hasta que se descarte.
 	updatePart := ""
 	if a.update != nil {
-		label := i18n.Pickf("Nueva versión: v%s · GitHub Releases ", "New version: v%s · GitHub Releases ", a.update.Version)
-		action := i18n.Pick("· V descartar ", "· V dismiss ")
+		hint := " (V)"
 		if a.update.URL != "" {
-			action = i18n.Pick("· v abrir · V descartar ", "· v open · V dismiss ")
+			hint = " (v/V)"
 		}
-		updatePart = stWinrateBad.Render(label) + stDim.Render(action)
+		updatePart = stWinrateBad.Render("↑ v"+a.update.Version) + stDim.Render(hint)
 	}
-	return lipgloss.JoinHorizontal(lipgloss.Top,
-		stStatusBar.Render(a.status),
-		" ",
-		detected,
-		toastPart,
-		updatePart,
-		a.help.ShortHelpView(a.shortHelp()))
+
+	buildPrefix := func(l string) string {
+		var p []string
+		if l != "" {
+			p = append(p, l)
+		}
+		if updatePart != "" {
+			p = append(p, updatePart)
+		}
+		return strings.Join(p, " ")
+	}
+
+	helpModel := a.help
+	if a.width > 0 {
+		helpModel.Width = a.width
+	}
+	short := a.shortHelp()
+	fullHelp := helpModel.ShortHelpView(short)
+	prefix := buildPrefix(left)
+
+	if a.width > 0 {
+		hw := lipgloss.Width(fullHelp)
+		updW := lipgloss.Width(updatePart)
+		sep := 0
+		if updatePart != "" {
+			sep = 1
+		}
+		if left != "" && lipgloss.Width(prefix)+2+hw > a.width {
+			availLeft := a.width - hw - updW - sep - 2
+			// En terminales muy estrechas (<= 80) reservamos una cuota fija para
+			// no borrar por completo el estado/toast.
+			if availLeft < 20 {
+				availLeft = max(18, a.width*38/100)
+			}
+			pad := 0
+			if !isToast {
+				pad = 2
+			}
+			left = renderLeft(truncate(leftText, max(8, availLeft-pad)))
+			prefix = buildPrefix(left)
+		}
+		pw := lipgloss.Width(prefix)
+		if prefix == "" {
+			helpModel.Width = a.width
+		} else {
+			helpModel.Width = max(12, a.width-pw-2)
+		}
+		helpPart := helpModel.ShortHelpView(short)
+		hw = lipgloss.Width(helpPart)
+		if prefix == "" {
+			return helpPart
+		}
+		if gap := a.width - pw - hw; gap >= 2 {
+			return lipgloss.JoinHorizontal(lipgloss.Top, prefix, strings.Repeat(" ", gap), helpPart)
+		}
+		return lipgloss.JoinHorizontal(lipgloss.Top, prefix, " ", helpPart)
+	}
+
+	if prefix == "" {
+		return fullHelp
+	}
+	return lipgloss.JoinHorizontal(lipgloss.Top, prefix, " ", fullHelp)
 }
 
 // statusLine resume el origen de los datos de la sesión.

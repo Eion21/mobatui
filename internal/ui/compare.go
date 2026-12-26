@@ -444,11 +444,14 @@ func (cv compareView) View() string {
 	}
 
 	var grid string
+	summaryW := 0
 	if cv.width >= 84 {
 		colW := min(54, (cv.width-4)/2)
+		summaryW = colW*2 + 2
 		grid = lipgloss.JoinHorizontal(lipgloss.Top, renderCol(rep.Left, colW), "  ", renderCol(rep.Right, colW))
 	} else {
 		colW := max(30, cv.width-2)
+		summaryW = colW
 		grid = lipgloss.JoinVertical(lipgloss.Left, renderCol(rep.Left, colW), renderCol(rep.Right, colW))
 	}
 
@@ -469,5 +472,9 @@ func (cv compareView) View() string {
 		summary = append(summary, stDim.Render(i18n.Pick("En común: ", "Shared: ")+strings.Join(rep.SharedItems, ", ")))
 	}
 
-	return lipgloss.JoinVertical(lipgloss.Left, grid, stPanel.Render(strings.Join(summary, "\n")))
+	sumStyle := stPanel
+	if summaryW > 2 {
+		sumStyle = sumStyle.Width(summaryW - 2).MaxWidth(summaryW)
+	}
+	return lipgloss.JoinVertical(lipgloss.Left, grid, sumStyle.Render(keepPanelBG(strings.Join(summary, "\n"))))
 }

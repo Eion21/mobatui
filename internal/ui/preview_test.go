@@ -37,12 +37,12 @@ func TestListPreviewWideAndNarrow(t *testing.T) {
 		{
 			name:  "LoL",
 			game:  model.GameLoL,
-			wants: []string{"Wilson 95%", "ÍTEMS PRINCIPALES", "BOTAS", "RUNAS", "HABILIDADES", "enter abrir build, ruta y runas"},
+			wants: []string{"Wilson 95%", "ÍTEMS PRINCIPALES", "BOTAS", "RUNAS", "HABILIDADES", "enter abrir · ctrl+k acciones"},
 		},
 		{
 			name:  "Deadlock",
 			game:  model.GameDeadlock,
-			wants: []string{"Wilson 95%", "ÍTEMS PRINCIPALES", "HABILIDADES", "enter abrir build completa"},
+			wants: []string{"Wilson 95%", "ÍTEMS PRINCIPALES", "HABILIDADES", "enter abrir · ctrl+k acciones"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -53,7 +53,7 @@ func TestListPreviewWideAndNarrow(t *testing.T) {
 			app = m.(App)
 
 			narrow := stripANSIStr(app.View())
-			if strings.Contains(narrow, "enter abrir build") {
+			if strings.Contains(narrow, "enter abrir · ctrl+k acciones") {
 				t.Errorf("narrow width (80) should not show preview CTA:\n%s", narrow)
 			}
 
@@ -117,7 +117,7 @@ func TestListPreviewEnglishNoLeaks(t *testing.T) {
 		out := app.View()
 		assertNoSpanishLeaks(t, "list preview EN "+string(g), out)
 		plain := stripANSIStr(out)
-		if !strings.Contains(plain, "CORE ITEMS") || !strings.Contains(plain, "enter open full build") {
+		if !strings.Contains(plain, "CORE ITEMS") || !strings.Contains(plain, "enter open · ctrl+k actions") {
 			t.Errorf("expected English preview headings for %s:\n%s", g, plain)
 		}
 	}

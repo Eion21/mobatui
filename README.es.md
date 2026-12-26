@@ -186,11 +186,12 @@ Los flags funcionan tanto antes como después de los argumentos posicionales.
 
 | Tecla | Acción |
 | --- | --- |
+| `ctrl+k` | **Paleta de acciones** — busca y ejecuta cualquier acción de la pantalla actual sin memorizar atajos |
 | `1` / `2`, `←` `→` | Seleccionar juego (`1` League of Legends, `2` Deadlock) |
 | `enter` | Abrir héroe/campeón, detalle del ítem seleccionado o saltar al rival/aliado desde Matchups |
 | `escribir` | Filtrar la lista de héroes/campeones en tiempo real |
-| `0`-`5` / `[` `]` | Filtrar la lista de LoL por rol (`TODOS`, `TOP`, `JG`, `MID`, `ADC`, `SUP`) |
-| `*` / `f` / `ctrl+f` | Marcar favorito (`*` en lista, `f`/`*` en detalle) / mostrar solo favoritos (`ctrl+f` en lista) |
+| `0`-`5` / `[` `]` | Filtrar la lista de LoL por rol (`TODOS`, `TOP`, `JG`, `MID`, `ADC`, `SUP`) — también clicables |
+| `*` / `f` / `ctrl+f` | Marcar favorito (`*` en lista, `f`/`*` en detalle) / mostrar solo favoritos (`ctrl+f` o clic en `★` en lista) |
 | `=` / `c` | Comparación lado a lado (`=` en lista, `c` en detalle; dentro: `r`/`R` rol izq, `[`/`]` rol der, `x` intercambiar, `y` copiar) |
 | `:` / `w` | Búsqueda inversa de ítem — quién lo usa (`:` en lista, `w` dentro del popup de ítem) |
 | `y` / `e` | Copiar build en Markdown al portapapeles (`y`) / exportar Item Set de LoL o JSON de Deadlock (`e`) |

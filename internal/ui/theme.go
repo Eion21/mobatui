@@ -83,6 +83,27 @@ var (
 
 	stHelp = lipgloss.NewStyle().
 		Foreground(colDim)
+
+	stTopBar = lipgloss.NewStyle().
+			Background(colPanel).
+			Foreground(colGoldLight).
+			Padding(0, 1)
+
+	stPillActive = lipgloss.NewStyle().
+			Background(colBorder).
+			Foreground(colGoldLight).
+			Bold(true).
+			Padding(0, 1)
+
+	stPillInactive = lipgloss.NewStyle().
+			Foreground(colDim).
+			Padding(0, 1)
+
+	stKeyBadge = lipgloss.NewStyle().
+			Background(colPanelAlt).
+			Foreground(colGold).
+			Bold(true).
+			Padding(0, 1)
 )
 
 // winRateStyle elige verde/rojo según la tasa (uso general).

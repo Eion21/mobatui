@@ -186,11 +186,12 @@ Flags work before or after positional arguments.
 
 | Key | Action |
 | --- | --- |
+| `ctrl+k` | **Command Palette** — search and run any action for the current screen without memorizing shortcuts |
 | `1` / `2`, `←` `→` | Select game (`1` League of Legends, `2` Deadlock) |
 | `enter` | Open hero/champion, open selected item detail, or jump to an opponent/ally from Matchups |
 | `type` | Filter the hero/champion list in real time |
-| `0`-`5` / `[` `]` | Filter the LoL champion list by role (`ALL`, `TOP`, `JG`, `MID`, `ADC`, `SUP`) |
-| `*` / `f` / `ctrl+f` | Toggle favorite (`*` in list, `f`/`*` in detail) / show favorites only (`ctrl+f` in list) |
+| `0`-`5` / `[` `]` | Filter the LoL champion list by role (`ALL`, `TOP`, `JG`, `MID`, `ADC`, `SUP`) — also clickable pills |
+| `*` / `f` / `ctrl+f` | Toggle favorite (`*` in list, `f`/`*` in detail) / show favorites only (`ctrl+f` or click the `★` pill in list) |
 | `=` / `c` | Open side-by-side comparison (`=` in list, `c` in detail; inside compare: `r`/`R` left role, `[`/`]` right role, `x` swap, `y` copy) |
 | `:` / `w` | Reverse item lookup — who builds an item (`:` in list, `w` inside item popup) |
 | `y` / `e` | Copy build as Markdown to clipboard (`y`) / export LoL Item Set or Deadlock JSON (`e`) in detail view |
