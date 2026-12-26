@@ -1030,11 +1030,21 @@ func (a *App) stopMonitor() {
 	a.detected = ""
 }
 
+// resizeList adjusts the list pane width so wide terminals reserve room
+// for the live build preview panel.
+func (a *App) resizeList() {
+	if a.width <= 0 || a.height <= 0 {
+		return
+	}
+	listW, _ := listPaneWidths(a.width)
+	a.list.Resize(listW, a.height)
+}
+
 func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch m := msg.(type) {
 	case tea.WindowSizeMsg:
 		a.width, a.height = m.Width, m.Height
-		a.list.Resize(m.Width, m.Height)
+		a.resizeList()
 		a.detail.width = m.Width
 		a.detail.height = m.Height
 		// Cabecera de la app (1) + cabecera del detalle (variable con
@@ -1328,6 +1338,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.session = m.session
 		a.sessions[m.game] = m.session
 		a.list.LoadSession(m.session, a.cfg.SortMode)
+		a.resizeList()
 		if string(m.game) == a.cfg.LastGame {
 			a.list.SelectChampion(a.cfg.LastChampion)
 		}
@@ -1503,6 +1514,7 @@ func (a App) updatePick(msg tea.Msg) (App, tea.Cmd) {
 		if s, ok := a.sessions[g]; ok {
 			a.session = s
 			a.list.LoadSession(s, a.cfg.SortMode)
+			a.resizeList()
 			a.status = statusLine(s)
 			a.screen = screenList
 			return a, nil
@@ -1550,7 +1562,7 @@ func (a App) View() string {
 	case screenLoading:
 		v = a.loadingView()
 	case screenList:
-		v = a.header() + a.listMeta() + "\n" + a.list.View() + "\n" + a.hintLine() + a.footer()
+		v = a.header() + a.listMeta() + "\n" + a.listScreenView() + "\n" + a.hintLine() + a.footer()
 	case screenDetail:
 		v = a.header() + "\n" + a.detail.View() + "\n" + a.footer()
 	}
