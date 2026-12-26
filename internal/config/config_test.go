@@ -16,9 +16,11 @@ func TestRoundtrip(t *testing.T) {
 	want := Config{
 		LastGame: "deadlock", LastChampion: "Abrams", LastRole: "ALL",
 		LastTab: 1, ArtMode: 2, SortMode: 1, SeenHint: true, Lang: "en",
-		Favorites: map[string][]string{"lol": {"Ahri", "Syndra"}},
-		LoLQueue:  "aram",
-		LoLTier:   "diamond_plus",
+		Favorites:         map[string][]string{"lol": {"Ahri", "Syndra"}},
+		LoLQueue:          "aram",
+		LoLTier:           "diamond_plus",
+		DeadlockAccountID: 399289886,
+		DeadlockRegion:    "NAmerica",
 	}
 	if err := want.Save(); err != nil {
 		t.Fatal(err)

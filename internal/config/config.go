@@ -31,6 +31,10 @@ type Config struct {
 	LoLQueue string `json:"lol_queue,omitempty"`
 	// LoLTier persists the active LoL Elo bracket (e.g. "diamond_plus").
 	LoLTier string `json:"lol_tier,omitempty"`
+	// DeadlockAccountID persists the user's saved SteamID3 for Deadlock profile lookup.
+	DeadlockAccountID int64 `json:"deadlock_account_id,omitempty"`
+	// DeadlockRegion persists the preferred Deadlock leaderboard region (e.g. "NAmerica").
+	DeadlockRegion string `json:"deadlock_region,omitempty"`
 }
 
 // IsFavorite reports whether key is marked as a favorite for game.
