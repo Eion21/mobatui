@@ -5,8 +5,8 @@
 ejecutaran comandos que fallan.
 
 Cuando cada gestor esté realmente publicado, sustituir la sección
-`## Requisitos e instalación` (README.md) y `## Requirements and
-installation` (README.en.md) por la versión correspondiente.
+`## Instalación rápida` (README.es.md) y `## Quick install`
+(README.md) por la versión correspondiente.
 
 ---
 
@@ -14,7 +14,7 @@ installation` (README.en.md) por la versión correspondiente.
 
 Es lo que debería estar en el README hoy. Solo GitHub Releases y Go.
 
-### README.md
+### README.es.md
 
 ```markdown
 ## Requisitos e instalación
@@ -53,7 +53,7 @@ mobatui
 ```
 ```
 
-### README.en.md
+### README.md
 
 ```markdown
 ## Requirements and installation
@@ -100,7 +100,7 @@ mobatui
 Añadir **solo** los bloques de los gestores que estén ya en su catálogo.
 Aquí se muestran los dos, porque se propone publicarlos primero.
 
-### README.md (bloque nuevo, tras la tabla de binarios)
+### README.es.md (bloque nuevo, tras la tabla de binarios)
 
 ```markdown
 ### Instalación rápida
@@ -128,7 +128,7 @@ scoop install eion21/mobatui
 arriba) y ejecútalo. No requiere instalación.
 ```
 
-### README.en.md
+### README.md
 
 ```markdown
 ### Quick install
@@ -162,7 +162,7 @@ above) and run it. No installation required.
 WinGet va **primero** en Windows por ser el gestor nativo de Windows 10/11.
 Se añade como primera opción cuando el paquete esté en el catálogo.
 
-### README.md
+### README.es.md
 
 ```markdown
 ### Instalación rápida
@@ -198,7 +198,7 @@ Actualizar: `winget upgrade Eion21.MOBATUI`,
 `brew upgrade --cask mobatui` o `scoop update mobatui`.
 ```
 
-### README.en.md
+### README.md
 
 ```markdown
 ### Quick install
