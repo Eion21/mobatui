@@ -33,9 +33,10 @@ _mobatui_completions() {
   local cur prev cmd sub
   cur="${COMP_WORDS[COMP_CWORD]}"
   prev="${COMP_WORDS[COMP_CWORD-1]}"
-  local flags="--data --ugg --deadlock --lang --locale --offline --refresh --version --no-update-check --json --tui --no-color --itemset --md --out --help"
+  local flags="--data --ugg --deadlock --lang --locale --offline --refresh --version --no-update-check --json --tui --no-color --itemset --md --out --aram --tier --vs --help"
   local games="lol deadlock"
   local roles="top jungle mid bot support"
+  local tiers="all gold+ plat+ emerald+ diamond+ master+ challenger"
   local cmds="lol deadlock compare item completion"
 
   if [[ "$cur" == -* ]]; then
@@ -45,6 +46,13 @@ _mobatui_completions() {
 
   case "$prev" in
     --lang) COMPREPLY=( $(compgen -W "en es auto" -- "$cur") ); return 0 ;;
+    --tier) COMPREPLY=( $(compgen -W "$tiers" -- "$cur") ); return 0 ;;
+    --vs)
+      local names
+      names="$(mobatui __complete lol 2>/dev/null)"
+      COMPREPLY=( $(compgen -W "$names" -- "$cur") )
+      return 0
+      ;;
     completion) COMPREPLY=( $(compgen -W "bash zsh fish powershell" -- "$cur") ); return 0 ;;
   esac
 
@@ -61,7 +69,11 @@ _mobatui_completions() {
         names="$(mobatui __complete "$cmd" 2>/dev/null)"
         COMPREPLY=( $(compgen -W "$names" -- "$cur") )
       elif [[ "$cmd" == "lol" && $COMP_CWORD -eq 3 ]]; then
-        COMPREPLY=( $(compgen -W "$roles" -- "$cur") )
+        COMPREPLY=( $(compgen -W "$roles vs" -- "$cur") )
+      elif [[ "$cmd" == "lol" && $COMP_CWORD -ge 4 ]]; then
+        local names
+        names="$(mobatui __complete lol 2>/dev/null)"
+        COMPREPLY=( $(compgen -W "$names $roles vs" -- "$cur") )
       fi
       ;;
     compare|item)
@@ -83,7 +95,7 @@ const zshScript = `#compdef mobatui
 # mobatui zsh completion
 
 _mobatui() {
-  local -a cmds games roles flags shells
+  local -a cmds games roles tiers flags shells
   cmds=(
     'lol:League of Legends builds'
     'deadlock:Deadlock builds'
@@ -93,6 +105,7 @@ _mobatui() {
   )
   games=('lol:League of Legends' 'deadlock:Deadlock')
   roles=('top' 'jungle' 'mid' 'bot' 'support')
+  tiers=('all' 'gold+' 'plat+' 'emerald+' 'diamond+' 'master+' 'challenger')
   shells=('bash' 'zsh' 'fish' 'powershell')
   flags=(
     '--data[runtime cache directory]:dir:_files -/'
@@ -110,6 +123,9 @@ _mobatui() {
     '--itemset[export LoL Item Set JSON]'
     '--md[output Markdown]'
     '--out[write output to file]:file:_files'
+    '--aram[use LoL ARAM mode]'
+    '--tier[LoL Elo bracket]:tier:(all gold+ plat+ emerald+ diamond+ master+ challenger)'
+    '--vs[LoL counter matchup enemy]:enemy:->enemy'
     '--help[show help]'
   )
 
@@ -121,6 +137,11 @@ _mobatui() {
   case $state in
     cmd)
       _describe 'command' cmds
+      ;;
+    enemy)
+      local -a champs
+      champs=("${(@f)$(mobatui __complete lol 2>/dev/null)}")
+      _describe 'enemy' champs
       ;;
     arg2)
       case $words[2] in
@@ -135,7 +156,13 @@ _mobatui() {
       ;;
     rest)
       case $words[2] in
-        lol) _describe 'role' roles ;;
+        lol)
+          local -a champs
+          champs=("${(@f)$(mobatui __complete lol 2>/dev/null)}")
+          _describe 'character' champs
+          _describe 'role' roles
+          compadd vs
+          ;;
         compare)
           local -a champs
           champs=("${(@f)$(mobatui __complete $words[3] 2>/dev/null)}")
@@ -169,10 +196,14 @@ complete -c mobatui -l no-color -d 'Disable ANSI colors'
 complete -c mobatui -l itemset -d 'Export LoL Item Set JSON'
 complete -c mobatui -l md -d 'Output Markdown'
 complete -c mobatui -l out -d 'Write output to file' -rF
+complete -c mobatui -l aram -d 'Use LoL ARAM mode'
+complete -c mobatui -l tier -d 'LoL Elo bracket' -xa 'all gold+ plat+ emerald+ diamond+ master+ challenger'
+complete -c mobatui -l vs -d 'LoL counter matchup enemy' -xa '(mobatui __complete lol 2>/dev/null)'
 complete -c mobatui -n '__fish_seen_subcommand_from completion' -a 'bash zsh fish powershell'
 complete -c mobatui -n '__fish_seen_subcommand_from compare item' -a 'lol deadlock'
 complete -c mobatui -n '__fish_seen_subcommand_from lol; and test (count (commandline -opc)) -eq 2' -a '(mobatui __complete lol 2>/dev/null)'
-complete -c mobatui -n '__fish_seen_subcommand_from lol; and test (count (commandline -opc)) -eq 3' -a 'top jungle mid bot support'
+complete -c mobatui -n '__fish_seen_subcommand_from lol; and test (count (commandline -opc)) -eq 3' -a 'top jungle mid bot support vs'
+complete -c mobatui -n '__fish_seen_subcommand_from lol; and test (count (commandline -opc)) -ge 4' -a '(mobatui __complete lol 2>/dev/null) top jungle mid bot support vs'
 complete -c mobatui -n '__fish_seen_subcommand_from deadlock; and test (count (commandline -opc)) -eq 2' -a '(mobatui __complete deadlock 2>/dev/null)'
 `
 
@@ -183,8 +214,23 @@ Register-ArgumentCompleter -Native -CommandName mobatui -ScriptBlock {
   $cmds = @('lol', 'deadlock', 'compare', 'item', 'completion')
   $games = @('lol', 'deadlock')
   $roles = @('top', 'jungle', 'mid', 'bot', 'support')
+  $tiers = @('all', 'gold+', 'plat+', 'emerald+', 'diamond+', 'master+', 'challenger')
   $shells = @('bash', 'zsh', 'fish', 'powershell')
-  $flags = @('--data', '--ugg', '--deadlock', '--lang', '--locale', '--offline', '--refresh', '--version', '--no-update-check', '--json', '--tui', '--no-color', '--itemset', '--md', '--out', '--help')
+  $flags = @('--data', '--ugg', '--deadlock', '--lang', '--locale', '--offline', '--refresh', '--version', '--no-update-check', '--json', '--tui', '--no-color', '--itemset', '--md', '--out', '--aram', '--tier', '--vs', '--help')
+
+  $prev = if ($tokens.Count -ge 2) { $tokens[$tokens.Count - 2] } else { '' }
+  if ($prev -eq '--tier') {
+    $tiers | Where-Object { $_ -like "$wordToComplete*" } | ForEach-Object {
+      [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)
+    }
+    return
+  }
+  if ($prev -eq '--vs') {
+    (mobatui __complete lol 2>$null) | Where-Object { $_ -like "$wordToComplete*" } | ForEach-Object {
+      [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)
+    }
+    return
+  }
 
   if ($wordToComplete -like '-*') {
     $flags | Where-Object { $_ -like "$wordToComplete*" } | ForEach-Object {
@@ -214,7 +260,8 @@ Register-ArgumentCompleter -Native -CommandName mobatui -ScriptBlock {
           [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)
         }
       } else {
-        $roles | Where-Object { $_ -like "$wordToComplete*" } | ForEach-Object {
+        $list = @('vs') + $roles + (mobatui __complete lol 2>$null)
+        $list | Where-Object { $_ -like "$wordToComplete*" } | ForEach-Object {
           [System.Management.Automation.CompletionResult]::new($_, $_, 'ParameterValue', $_)
         }
       }

@@ -2155,7 +2155,11 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					return a, toastCmd(i18n.Pickf("%s quitado de favoritos", "%s removed from favorites", a.detail.champ.Name))
 				case "y":
 					if cb := a.detail.CurrentBuild(); cb != nil {
-						md := FormatQuickBuildMarkdown(a.session, a.detail.champ, cb)
+						var base *model.CleanBuild
+						if a.detail.matchupBuild != nil {
+							base = a.detail.baseBuild()
+						}
+						md := FormatQuickBuildMarkdownWithDiff(a.session, a.detail.champ, cb, base)
 						if _, err := copyToClipboard(md); err != nil {
 							return a, toastCmd(err.Error())
 						}

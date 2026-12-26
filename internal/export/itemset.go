@@ -35,13 +35,34 @@ type LoLItemSetEntry struct {
 	Count int    `json:"count"`
 }
 
-// BuildLoLItemSet creates an importable Summoner's Rift Item Set JSON struct.
+// BuildLoLItemSet creates an importable LoL Item Set JSON struct for
+// Summoner's Rift (map 11) or Howling Abyss / ARAM (map 12).
 func BuildLoLItemSet(b *model.CleanBuild, plan *lolbuild.Plan) LoLItemSet {
 	name := b.ChampionName
 	if name == "" {
 		name = b.ChampionKey
 	}
-	title := fmt.Sprintf("MOBA TUI — %s (%s)", name, b.Role)
+	var label string
+	switch {
+	case b.Queue == model.QueueARAM:
+		label = "ARAM"
+	case b.Matchup != nil:
+		enemy := b.Matchup.EnemyName
+		if enemy == "" {
+			enemy = b.Matchup.EnemyKey
+		}
+		if b.Role != "" {
+			label = fmt.Sprintf("%s vs %s", b.Role, enemy)
+		} else {
+			label = "vs " + enemy
+		}
+	default:
+		label = string(b.Role)
+	}
+	title := fmt.Sprintf("MOBA TUI — %s (%s)", name, label)
+	if b.Tier != "" && b.Tier.Effective() != model.TierEmeraldPlus {
+		title += " [" + b.Tier.ShortLabel() + "]"
+	}
 	if b.Patch != "" {
 		title += " " + b.Patch
 	}
@@ -49,10 +70,14 @@ func BuildLoLItemSet(b *model.CleanBuild, plan *lolbuild.Plan) LoLItemSet {
 	if b.ChampionID > 0 {
 		champs = []int{b.ChampionID}
 	}
+	maps := []int{11} // Summoner's Rift
+	if b.Queue == model.QueueARAM {
+		maps = []int{12} // Howling Abyss
+	}
 
 	set := LoLItemSet{
 		Title:               title,
-		AssociatedMaps:      []int{11}, // Summoner's Rift
+		AssociatedMaps:      maps,
 		AssociatedChampions: champs,
 	}
 

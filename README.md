@@ -149,6 +149,9 @@ Query a build right in your terminal (skips icon rendering and uses targeted on-
 ```bash
 mobatui lol ahri                          # Plain/colored summary (auto-disables ANSI when piped or with NO_COLOR)
 mobatui lol "lee sin" jungle              # Multi-word name and explicit role
+mobatui lol ahri --aram                   # ARAM build (Howling Abyss, map 12 on Item Set export)
+mobatui lol ahri mid --tier diamond+      # Filter by Elo bracket (all, gold+, plat+, emerald+, diamond+, master+, challenger)
+mobatui lol ahri mid vs yasuo             # Dedicated counter matchup build with diff vs standard (or --vs yasuo)
 mobatui lol ahri --itemset --out ahri.json # Export official LoL Item Set JSON
 mobatui lol ahri --md                     # Clean Markdown summary for Discord/notes
 mobatui compare lol ahri vs syndra        # Side-by-side comparison (also accepts --json / --out)
@@ -157,6 +160,7 @@ mobatui completion zsh                    # Shell completion script (bash, zsh, 
 mobatui deadlock abrams --json            # Structured JSON build report
 mobatui lol --json                        # Full roster JSON sorted by Wilson lower bound
 mobatui lol                               # Launch TUI directly on the LoL list
+mobatui --aram                            # Launch TUI directly in LoL ARAM mode
 mobatui lol ahri --tui                    # Jump straight into Ahri's interactive detail view
 ```
 
@@ -167,6 +171,9 @@ Flags work before or after positional arguments.
 | `-version` / `--version` | — | Print version, commit, Go version, and platform, then exit without touching cache or network |
 | `-lang` | `""` (`auto`) | UI language: `en`, `es`, or `auto` |
 | `-locale` | matches `-lang` | Override Data Dragon locale for League of Legends (e.g. `en_US`, `es_ES`, `ko_KR`) |
+| `-aram` | `false` | Use League of Legends ARAM mode (never falls back to Summoner's Rift fixtures) |
+| `-tier` | `""` (`emerald+`) | LoL Elo bracket: `all`, `gold+`, `plat+`, `emerald+`, `diamond+`, `master+`, `challenger` |
+| `-vs` | `""` | Enemy champion for a LoL Ranked counter matchup build (alternative to positional `vs`) |
 | `-json` | `false` | Print quick CLI / `compare` / `item` output as JSON |
 | `-itemset` | `false` | Export a LoL champion build as official Item Set JSON |
 | `-md` | `false` | Print a build summary as clean Markdown |
@@ -186,15 +193,16 @@ Flags work before or after positional arguments.
 
 | Key | Action |
 | --- | --- |
-| `ctrl+k` | **Command Palette** — search and run any action for the current screen without memorizing shortcuts |
+| `ctrl+k` | **Command Palette** — search and run any action for the current screen (including `SR`/`ARAM`, Elo tiers, and counter builds) |
 | `1` / `2`, `←` `→` | Select game (`1` League of Legends, `2` Deadlock) |
 | `enter` | Open hero/champion, open selected item detail, or jump to an opponent/ally from Matchups |
 | `type` | Filter the hero/champion list in real time |
-| `0`-`5` / `[` `]` | Filter the LoL champion list by role (`ALL`, `TOP`, `JG`, `MID`, `ADC`, `SUP`) — also clickable pills |
+| `0`-`5` / `[` `]` | Filter the LoL Ranked list by role (`ALL`, `TOP`, `JG`, `MID`, `ADC`, `SUP`) — clickable pills alongside `SR`/`ARAM` and Elo tier |
 | `*` / `f` / `ctrl+f` | Toggle favorite (`*` in list, `f`/`*` in detail) / show favorites only (`ctrl+f` or click the `★` pill in list) |
+| `b` | Load a LoL Ranked counter matchup build (picks selected opponent on `Match.` tab or opens searchable enemy picker) |
 | `=` / `c` | Open side-by-side comparison (`=` in list, `c` in detail; inside compare: `r`/`R` left role, `[`/`]` right role, `x` swap, `y` copy) |
 | `:` / `w` | Reverse item lookup — who builds an item (`:` in list, `w` inside item popup) |
-| `y` / `e` | Copy build as Markdown to clipboard (`y`) / export LoL Item Set or Deadlock JSON (`e`) in detail view |
+| `y` / `e` | Copy build as Markdown to clipboard (`y`, includes counter diff) / export LoL Item Set (map 11 or 12 for ARAM) or Deadlock JSON (`e`) |
 | `tab` | Change sort criterion in the list / switch tab in detail view / cycle matched item in item search |
 | `1`-`7` | Jump directly to a tab (LoL: `Items`, `Route`, `Alt.`, `Summary`, `Runes`, `Skills`, `Match.`; Deadlock: `Items`, `Summary`, `Matchups`, `Abilities`) |
 | `←↑↓→`, `hjkl` | Move selection across cards or rows (arrows in Matchups jumpable columns) |

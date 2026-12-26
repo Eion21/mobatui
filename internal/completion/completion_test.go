@@ -30,6 +30,11 @@ func TestGenerateAllShells(t *testing.T) {
 		if !strings.Contains(script, "compare") || !strings.Contains(script, "itemset") {
 			t.Errorf("script for %q missing new subcommands/flags", tc.shell)
 		}
+		for _, flag := range []string{"aram", "tier", "diamond+", "vs"} {
+			if !strings.Contains(script, flag) {
+				t.Errorf("script for %q missing %q completion", tc.shell, flag)
+			}
+		}
 	}
 	if _, err := Generate("csh"); err == nil {
 		t.Fatal("expected error for unsupported shell")

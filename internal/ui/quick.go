@@ -74,6 +74,56 @@ func ResolveQuickTarget(args []string) (g model.Game, champQuery string, role mo
 	return g, strings.TrimSpace(strings.Join(args[1:], " ")), "", nil
 }
 
+// ResolveQuickMatchupTarget parses positional CLI arguments of the form:
+// <game> <champ> [role] vs <enemy> [enemyRole]
+// When no "vs" separator is present, it delegates to ResolveQuickTarget with isMatchup=false.
+func ResolveQuickMatchupTarget(args []string) (g model.Game, champQuery string, champRole model.Role, enemyQuery string, enemyRole model.Role, isMatchup bool, err error) {
+	if len(args) == 0 {
+		g, champQuery, champRole, err = ResolveQuickTarget(args)
+		return g, champQuery, champRole, "", "", false, err
+	}
+	g, ok := ParseGameArg(args[0])
+	if !ok {
+		g, champQuery, champRole, err = ResolveQuickTarget(args)
+		return g, champQuery, champRole, "", "", false, err
+	}
+	rest := args[1:]
+	vsIdx := -1
+	for i, tok := range rest {
+		if strings.EqualFold(tok, "vs") {
+			vsIdx = i
+			break
+		}
+	}
+	if vsIdx < 0 {
+		g, champQuery, champRole, err = ResolveQuickTarget(args)
+		return g, champQuery, champRole, "", "", false, err
+	}
+	parseSide := func(toks []string) (string, model.Role, error) {
+		if len(toks) == 0 {
+			return "", "", fmt.Errorf("%s", i18n.Pick(
+				"indica ambos campeones: mobatui lol <campeón> [rol] vs <rival> [rol]",
+				"specify both champions: mobatui lol <champion> [role] vs <enemy> [role]",
+			))
+		}
+		if g == model.GameLoL && len(toks) >= 2 {
+			if r, ok := ParseRoleArg(toks[len(toks)-1]); ok {
+				return strings.TrimSpace(strings.Join(toks[:len(toks)-1], " ")), r, nil
+			}
+		}
+		return strings.TrimSpace(strings.Join(toks, " ")), "", nil
+	}
+	champQuery, champRole, err = parseSide(rest[:vsIdx])
+	if err != nil {
+		return "", "", "", "", "", true, err
+	}
+	enemyQuery, enemyRole, err = parseSide(rest[vsIdx+1:])
+	if err != nil {
+		return "", "", "", "", "", true, err
+	}
+	return g, champQuery, champRole, enemyQuery, enemyRole, true, nil
+}
+
 func normSearchKey(s string) string {
 	var b strings.Builder
 	for _, r := range strings.ToLower(strings.TrimSpace(s)) {
@@ -268,14 +318,29 @@ func ResolveHeroFromCatalog(heroes map[string]staticdata.HeroInfo, query string)
 // loader provides SingleBuildLoaders[g] and a static Heroes catalog; otherwise
 // falls back cleanly to LoadSession.
 func LoadTargetedSession(g model.Game, targets []QuickQuery, l Loader) (*Session, error) {
+	return LoadTargetedSessionWithOptions(g, targets, LoLQueryOptions{}, l)
+}
+
+// LoadTargetedSessionWithOptions loads only the requested champion(s)/hero(es)
+// honoring LoL queue and Elo tier options without falling back to SR Emerald+
+// fixtures on non-default LoL queries.
+func LoadTargetedSessionWithOptions(g model.Game, targets []QuickQuery, opts LoLQueryOptions, l Loader) (*Session, error) {
+	opts = opts.effective()
+	isDefaultLoL := g != model.GameLoL || (opts.Queue == model.QueueRanked && opts.Tier == model.TierEmeraldPlus)
 	single := l.SingleBuildLoaders[g]
 	provider := l.Providers[g]
-	if single == nil || provider == nil || len(targets) == 0 {
-		return LoadSession(g, l)
+	if provider == nil || len(targets) == 0 {
+		return LoadSessionWithOptions(g, opts, l)
+	}
+	if g == model.GameLoL && l.LoLSingleBuildLoader == nil && (!isDefaultLoL || single == nil) {
+		return LoadSessionWithOptions(g, opts, l)
+	}
+	if g != model.GameLoL && single == nil {
+		return LoadSessionWithOptions(g, opts, l)
 	}
 	heroes, err := provider.Heroes()
 	if err != nil || len(heroes) == 0 {
-		return LoadSession(g, l)
+		return LoadSessionWithOptions(g, opts, l)
 	}
 	specs := make([]QuickTargetSpec, 0, len(targets))
 	for _, t := range targets {
@@ -305,11 +370,167 @@ func LoadTargetedSession(g model.Game, targets []QuickQuery, l Loader) (*Session
 		}
 		specs = append(specs, QuickTargetSpec{ID: info.ID, Key: key, Role: t.Role})
 	}
-	cbs, err := single(specs)
+	var cbs []*model.ChampionBuilds
+	if g == model.GameLoL && l.LoLSingleBuildLoader != nil {
+		cbs, err = l.LoLSingleBuildLoader(specs, opts)
+	} else {
+		cbs, err = single(specs)
+	}
 	if err != nil {
 		return nil, err
 	}
-	return buildSessionFromRaw(g, cbs, l), nil
+	return buildSessionFromRawOpts(g, opts, cbs, l), nil
+}
+
+// LoadMatchupSession loads a LoL champion-vs-enemy counter build alongside a
+// best-effort standard baseline build for computing counter adjustments.
+func LoadMatchupSession(champQuery string, champRole model.Role, enemyQuery string, enemyRole model.Role, tier model.Tier, l Loader) (*Session, *ChampEntry, *model.CleanBuild, *model.CleanBuild, error) {
+	provider := l.Providers[model.GameLoL]
+	if provider == nil {
+		return nil, nil, nil, nil, fmt.Errorf("%s", i18n.Pick(
+			"catálogo de campeones de LoL no disponible",
+			"LoL champion catalog unavailable",
+		))
+	}
+	if l.LoLMatchupLoader == nil {
+		return nil, nil, nil, nil, fmt.Errorf("%s", i18n.Pick(
+			"cargador de matchups no disponible",
+			"matchup loader unavailable",
+		))
+	}
+	heroes, err := provider.Heroes()
+	if err != nil || len(heroes) == 0 {
+		return nil, nil, nil, nil, fmt.Errorf("%s", i18n.Pick(
+			"no se pudo cargar el catálogo de campeones de LoL",
+			"failed to load LoL champion catalog",
+		))
+	}
+	resolve := func(query string) (string, staticdata.HeroInfo, error) {
+		key, info, matches := ResolveHeroFromCatalog(heroes, query)
+		if len(matches) > 1 {
+			limit := min(6, len(matches))
+			names := make([]string, 0, limit)
+			for _, m := range matches[:limit] {
+				names = append(names, m.Name)
+			}
+			more := ""
+			if len(matches) > limit {
+				more = "…"
+			}
+			return "", staticdata.HeroInfo{}, fmt.Errorf("%s", i18n.Pickf(
+				"%q coincide con varios nombres: %s%s",
+				"%q matches multiple entries: %s%s",
+				query, strings.Join(names, ", "), more,
+			))
+		}
+		if key == "" {
+			return "", staticdata.HeroInfo{}, fmt.Errorf("%s", i18n.Pickf(
+				"no se encontró %q en %s",
+				"%q not found in %s",
+				query, model.GameLoL.DisplayName(),
+			))
+		}
+		return key, info, nil
+	}
+
+	champKey, champInfo, err := resolve(champQuery)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	enemyKey, enemyInfo, err := resolve(enemyQuery)
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	if champKey == enemyKey || (champInfo.ID > 0 && champInfo.ID == enemyInfo.ID) {
+		return nil, nil, nil, nil, fmt.Errorf("%s", i18n.Pickf(
+			"elige dos campeones distintos (recibido %s vs %s)",
+			"choose two different champions (got %s vs %s)",
+			champInfo.Name, enemyInfo.Name,
+		))
+	}
+
+	opts := LoLQueryOptions{Queue: model.QueueRanked, Tier: tier.Effective()}
+	var (
+		s     *Session
+		champ *ChampEntry
+		base  *model.CleanBuild
+	)
+	if baseSess, bErr := LoadTargetedSessionWithOptions(model.GameLoL, []QuickQuery{{Query: champKey, Role: champRole}}, opts, l); bErr == nil && baseSess != nil {
+		s = baseSess
+		if c, b, rErr := ResolveQuickBuild(baseSess, champKey, champRole); rErr == nil {
+			champ, base = c, b
+		}
+	}
+
+	reqRole := champRole
+	if reqRole == "" && base != nil {
+		reqRole = base.Role
+	}
+	rawVS, err := l.LoLMatchupLoader(MatchupRequest{
+		ChampID:   champInfo.ID,
+		ChampKey:  champKey,
+		Role:      reqRole,
+		EnemyID:   enemyInfo.ID,
+		EnemyKey:  enemyKey,
+		EnemyRole: enemyRole,
+		Tier:      opts.Tier,
+	})
+	if err != nil {
+		return nil, nil, nil, nil, err
+	}
+	vs := clean.Build(rawVS, clean.Options{})
+	if s == nil {
+		s = buildSessionFromRawOpts(model.GameLoL, opts, nil, l)
+	}
+	if vs.Matchup == nil {
+		vs.Matchup = &model.MatchupContext{
+			EnemyID:   enemyInfo.ID,
+			EnemyKey:  enemyKey,
+			EnemyName: enemyInfo.Name,
+			EnemyRole: enemyRole,
+		}
+	} else {
+		if vs.Matchup.EnemyID == 0 {
+			vs.Matchup.EnemyID = enemyInfo.ID
+		}
+		if vs.Matchup.EnemyKey == "" {
+			vs.Matchup.EnemyKey = enemyKey
+		}
+		if vs.Matchup.EnemyName == "" {
+			if n := s.Names.HeroNameByID[enemyInfo.ID]; n != "" {
+				vs.Matchup.EnemyName = n
+			} else {
+				vs.Matchup.EnemyName = enemyInfo.Name
+			}
+		}
+		if vs.Matchup.EnemyRole == "" && enemyRole != "" {
+			vs.Matchup.EnemyRole = enemyRole
+		}
+	}
+	if vs.Queue == "" {
+		vs.Queue = model.QueueRanked
+	}
+	if vs.Tier == "" {
+		vs.Tier = opts.Tier
+	}
+	if champ == nil {
+		name := champInfo.Name
+		if name == "" {
+			name = champKey
+		}
+		champ = &ChampEntry{
+			Key:    champKey,
+			Name:   name,
+			Title:  champInfo.Title,
+			Roles:  []model.Role{vs.Role},
+			ByRole: map[model.Role]*model.CleanBuild{vs.Role: vs},
+		}
+	} else if vs.Role != "" && (base == nil || base.Role != vs.Role) {
+		if match := champ.ByRole[vs.Role]; match != nil {
+			base = match
+		}
+	}
+	return s, champ, base, vs, nil
 }
 
 // ─── JSON reports ──────────────────────────────────────────────────
@@ -380,30 +601,34 @@ type QuickMatchupReport struct {
 
 // QuickBuildReport is the JSON payload for `mobatui <game> <champ> --json`.
 type QuickBuildReport struct {
-	Game          string               `json:"game"`
-	Key           string               `json:"key"`
-	Name          string               `json:"name"`
-	Title         string               `json:"title,omitempty"`
-	Role          string               `json:"role"`
-	Roles         []string             `json:"roles"`
-	Patch         string               `json:"patch,omitempty"`
-	CatalogPatch  string               `json:"catalog_patch,omitempty"`
-	Source        string               `json:"source,omitempty"`
-	DataState     string               `json:"data_state,omitempty"`
-	Games         int                  `json:"games"`
-	Wins          int                  `json:"wins"`
-	WinRate       float64              `json:"win_rate"`
-	WilsonLower   float64              `json:"wilson_lower"`
-	WilsonUpper   float64              `json:"wilson_upper"`
-	Route         *QuickRouteReport    `json:"route,omitempty"`
-	CoreItems     []QuickItemReport    `json:"core_items"`
-	Boots         []QuickItemReport    `json:"boots,omitempty"`
-	Runes         *QuickRunesReport    `json:"runes,omitempty"`
-	Spells        *QuickSpellsReport   `json:"spells,omitempty"`
-	Skills        *QuickSkillsReport   `json:"skills,omitempty"`
-	BestMatchups  []QuickMatchupReport `json:"best_matchups,omitempty"`
-	WorstMatchups []QuickMatchupReport `json:"worst_matchups,omitempty"`
-	Synergies     []QuickMatchupReport `json:"synergies,omitempty"`
+	Game          string                `json:"game"`
+	Queue         string                `json:"queue,omitempty"`
+	Tier          string                `json:"tier,omitempty"`
+	Key           string                `json:"key"`
+	Name          string                `json:"name"`
+	Title         string                `json:"title,omitempty"`
+	Role          string                `json:"role"`
+	Roles         []string              `json:"roles"`
+	Patch         string                `json:"patch,omitempty"`
+	CatalogPatch  string                `json:"catalog_patch,omitempty"`
+	Source        string                `json:"source,omitempty"`
+	DataState     string                `json:"data_state,omitempty"`
+	Games         int                   `json:"games"`
+	Wins          int                   `json:"wins"`
+	WinRate       float64               `json:"win_rate"`
+	WilsonLower   float64               `json:"wilson_lower"`
+	WilsonUpper   float64               `json:"wilson_upper"`
+	Matchup       *model.MatchupContext `json:"matchup,omitempty"`
+	CounterDiff   *MatchupDiff          `json:"counter_diff,omitempty"`
+	Route         *QuickRouteReport     `json:"route,omitempty"`
+	CoreItems     []QuickItemReport     `json:"core_items"`
+	Boots         []QuickItemReport     `json:"boots,omitempty"`
+	Runes         *QuickRunesReport     `json:"runes,omitempty"`
+	Spells        *QuickSpellsReport    `json:"spells,omitempty"`
+	Skills        *QuickSkillsReport    `json:"skills,omitempty"`
+	BestMatchups  []QuickMatchupReport  `json:"best_matchups,omitempty"`
+	WorstMatchups []QuickMatchupReport  `json:"worst_matchups,omitempty"`
+	Synergies     []QuickMatchupReport  `json:"synergies,omitempty"`
 }
 
 // QuickListEntry summarizes a single champion/hero for `mobatui <game> --json`.
@@ -421,6 +646,8 @@ type QuickListEntry struct {
 // QuickListReport is the JSON payload for `mobatui <game> --json`.
 type QuickListReport struct {
 	Game         string           `json:"game"`
+	Queue        string           `json:"queue,omitempty"`
+	Tier         string           `json:"tier,omitempty"`
 	CatalogPatch string           `json:"catalog_patch,omitempty"`
 	Source       string           `json:"source,omitempty"`
 	DataState    string           `json:"data_state,omitempty"`
@@ -428,8 +655,44 @@ type QuickListReport struct {
 	Entries      []QuickListEntry `json:"entries"`
 }
 
+func matchupEnemyLabel(m *model.MatchupContext) string {
+	if m == nil {
+		return ""
+	}
+	if m.EnemyName != "" {
+		return m.EnemyName
+	}
+	return m.EnemyKey
+}
+
+func formatBuildTitle(g model.Game, champName string, b *model.CleanBuild) string {
+	title := champName
+	if g == model.GameLoL && b != nil {
+		switch {
+		case b.Queue == model.QueueARAM:
+			title += " (ARAM)"
+		case b.Matchup != nil:
+			enemy := matchupEnemyLabel(b.Matchup)
+			if b.Role != "" {
+				title += fmt.Sprintf(" (%s vs %s)", b.Role.String(), enemy)
+			} else {
+				title += fmt.Sprintf(" (vs %s)", enemy)
+			}
+		case b.Role != "":
+			title += " (" + b.Role.String() + ")"
+		}
+	}
+	return title
+}
+
 // BuildQuickReport constructs a structured report for a single build.
 func BuildQuickReport(s *Session, champ *ChampEntry, b *model.CleanBuild) QuickBuildReport {
+	return BuildQuickReportWithDiff(s, champ, b, nil)
+}
+
+// BuildQuickReportWithDiff constructs a structured report for a build,
+// attaching a counter-adjustment diff when b is a matchup build and base is non-nil.
+func BuildQuickReportWithDiff(s *Session, champ *ChampEntry, b, base *model.CleanBuild) QuickBuildReport {
 	lo, hi := clean.WilsonInterval(b.Total.Wins, b.Total.Games)
 	roles := make([]string, 0, len(champ.Roles))
 	for _, r := range champ.Roles {
@@ -451,8 +714,29 @@ func BuildQuickReport(s *Session, champ *ChampEntry, b *model.CleanBuild) QuickB
 		WinRate:      b.WinRate,
 		WilsonLower:  lo,
 		WilsonUpper:  hi,
+		Matchup:      b.Matchup,
 		CoreItems:    buildQuickItems(s, b.CoreItems, 8),
 		Boots:        buildQuickItems(s, b.Boots, 2),
+	}
+	if s.Game == model.GameLoL {
+		q := b.Queue
+		if q == "" {
+			q = s.Queue
+		}
+		if q != "" {
+			rep.Queue = string(q)
+		}
+		t := b.Tier
+		if t == "" {
+			t = s.Tier
+		}
+		if t != "" {
+			rep.Tier = string(t)
+		}
+	}
+	if b.Matchup != nil && base != nil {
+		d := ComputeMatchupDiff(s, base, b)
+		rep.CounterDiff = &d
 	}
 
 	if s.Game == model.GameLoL {
@@ -637,7 +921,7 @@ func BuildQuickListReport(s *Session) QuickListReport {
 		}
 		entries = append(entries, entry)
 	}
-	return QuickListReport{
+	rep := QuickListReport{
 		Game:         string(s.Game),
 		CatalogPatch: s.Version,
 		Source:       src,
@@ -645,6 +929,15 @@ func BuildQuickListReport(s *Session) QuickListReport {
 		Count:        len(entries),
 		Entries:      entries,
 	}
+	if s.Game == model.GameLoL {
+		if s.Queue != "" {
+			rep.Queue = string(s.Queue)
+		}
+		if s.Tier != "" {
+			rep.Tier = string(s.Tier)
+		}
+	}
+	return rep
 }
 
 // ─── plain / colored CLI formatter ─────────────────────────────────
@@ -652,7 +945,13 @@ func BuildQuickListReport(s *Session) QuickListReport {
 // FormatQuickBuild formats a single champion/hero build for quick stdout output.
 // When color is false, zero ANSI escape sequences are emitted.
 func FormatQuickBuild(s *Session, champ *ChampEntry, b *model.CleanBuild, color bool) string {
-	rep := BuildQuickReport(s, champ, b)
+	return FormatQuickBuildWithDiff(s, champ, b, nil, color)
+}
+
+// FormatQuickBuildWithDiff formats a build for stdout, including a counter-build
+// adjustment summary when b is a matchup build and base is non-nil.
+func FormatQuickBuildWithDiff(s *Session, champ *ChampEntry, b, base *model.CleanBuild, color bool) string {
+	rep := BuildQuickReportWithDiff(s, champ, b, base)
 	paint := func(st lipgloss.Style, text string) string {
 		if !color {
 			return text
@@ -675,14 +974,13 @@ func FormatQuickBuild(s *Session, champ *ChampEntry, b *model.CleanBuild, color 
 	var out strings.Builder
 
 	// Header
-	titleLine := champ.Name
-	if s.Game == model.GameLoL && b.Role != "" {
-		titleLine += " (" + b.Role.String() + ")"
-	}
-	titleLine += " — " + s.Game.DisplayName()
+	titleLine := formatBuildTitle(s.Game, champ.Name, b) + " — " + s.Game.DisplayName()
 	out.WriteString(paint(stTitle, titleLine) + "\n")
 
 	var meta []string
+	if rep.Tier != "" && model.Tier(rep.Tier).Effective() != model.TierEmeraldPlus {
+		meta = append(meta, model.Tier(rep.Tier).ShortLabel())
+	}
 	if rep.Patch != "" {
 		meta = append(meta, i18n.Pick("Parche ", "Patch ")+rep.Patch)
 	} else if rep.CatalogPatch != "" {
@@ -698,7 +996,26 @@ func FormatQuickBuild(s *Session, champ *ChampEntry, b *model.CleanBuild, color 
 	)
 	out.WriteString(paint(stDim, strings.Join(meta, " · ")) + "\n")
 
-	if len(champ.Roles) > 1 {
+	if b.Matchup != nil {
+		enemy := matchupEnemyLabel(b.Matchup)
+		parts := []string{fmt.Sprintf("VS %s", enemy)}
+		if b.Matchup.EnemyWinRate > 0 {
+			parts = append(parts, "WR "+pct(b.Matchup.EnemyWinRate))
+		}
+		if b.Matchup.UsualWinRate > 0 {
+			parts = append(parts, fmt.Sprintf("%s %s", i18n.Pick("base", "usual"), pct(b.Matchup.UsualWinRate)))
+		}
+		if b.Matchup.Delta1 != 0 {
+			parts = append(parts, fmt.Sprintf("Δ %+.1f%%", b.Matchup.Delta1))
+		}
+		out.WriteString(paint(stDim, strings.Join(parts, " · ")) + "\n")
+	}
+
+	if rep.CounterDiff != nil {
+		out.WriteString(paint(stKeyName, rep.CounterDiff.SummaryLine(matchupEnemyLabel(b.Matchup))) + "\n")
+	}
+
+	if len(champ.Roles) > 1 && b.Matchup == nil {
 		var roleParts []string
 		for _, r := range champ.Roles {
 			rb := champ.ByRole[r]

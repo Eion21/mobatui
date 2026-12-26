@@ -149,6 +149,9 @@ Consulta una build directo en la terminal (omite renderizado de iconos y usa car
 ```bash
 mobatui lol ahri                           # Resumen plano/con color (sin ANSI si se redirige o con NO_COLOR)
 mobatui lol "lee sin" jungle               # Nombre con espacio y rol explícito
+mobatui lol ahri --aram                    # Build de ARAM (Abismo de los Lamentos, mapa 12 al exportar Item Set)
+mobatui lol ahri mid --tier diamond+       # Filtrar por Elo (all, gold+, plat+, emerald+, diamond+, master+, challenger)
+mobatui lol ahri mid vs yasuo              # Build contra rival dedicada con diff frente a la estándar (o --vs yasuo)
 mobatui lol ahri --itemset --out ahri.json # Exporta el JSON oficial de Item Set de LoL
 mobatui lol ahri --md                      # Resumen en Markdown listo para Discord/notas
 mobatui compare lol ahri vs syndra         # Comparación lado a lado (admite --json / --out)
@@ -157,6 +160,7 @@ mobatui completion zsh                     # Script de autocompletado (bash, zsh
 mobatui deadlock abrams --json             # Reporte JSON estructurado de la build
 mobatui lol --json                         # Lista JSON ordenada por cota inferior de Wilson
 mobatui lol                                # Abre la TUI directo en la lista de LoL
+mobatui --aram                             # Abre la TUI directo en modo ARAM de LoL
 mobatui lol ahri --tui                     # Salta directo a la vista de detalle de Ahri
 ```
 
@@ -167,6 +171,9 @@ Los flags funcionan tanto antes como después de los argumentos posicionales.
 | `-version` / `--version` | — | Muestra versión, commit, Go y plataforma, y sale sin tocar caché ni red |
 | `-lang` | `""` (`auto`) | Idioma de la interfaz: `en`, `es` o `auto` |
 | `-locale` | según `-lang` | Fuerza el idioma de Data Dragon para League of Legends (p. ej. `en_US`, `es_ES`, `ko_KR`) |
+| `-aram` | `false` | Usa el modo ARAM de League of Legends (nunca cae a fixtures de la Grieta) |
+| `-tier` | `""` (`emerald+`) | Rango de Elo en LoL: `all`, `gold+`, `plat+`, `emerald+`, `diamond+`, `master+`, `challenger` |
+| `-vs` | `""` | Rival para build contra matchup de LoL Ranked (alternativa al `vs` posicional) |
 | `-json` | `false` | Imprime la salida rápida, `compare` o `item` en formato JSON |
 | `-itemset` | `false` | Exporta una build de LoL como JSON oficial de Item Set |
 | `-md` | `false` | Imprime un resumen de la build en formato Markdown limpio |
@@ -186,15 +193,16 @@ Los flags funcionan tanto antes como después de los argumentos posicionales.
 
 | Tecla | Acción |
 | --- | --- |
-| `ctrl+k` | **Paleta de acciones** — busca y ejecuta cualquier acción de la pantalla actual sin memorizar atajos |
+| `ctrl+k` | **Paleta de acciones** — busca y ejecuta cualquier acción de la pantalla actual (incluye `SR`/`ARAM`, rangos de Elo y builds contra rival) |
 | `1` / `2`, `←` `→` | Seleccionar juego (`1` League of Legends, `2` Deadlock) |
 | `enter` | Abrir héroe/campeón, detalle del ítem seleccionado o saltar al rival/aliado desde Matchups |
 | `escribir` | Filtrar la lista de héroes/campeones en tiempo real |
-| `0`-`5` / `[` `]` | Filtrar la lista de LoL por rol (`TODOS`, `TOP`, `JG`, `MID`, `ADC`, `SUP`) — también clicables |
+| `0`-`5` / `[` `]` | Filtrar la lista de LoL Ranked por rol (`TODOS`, `TOP`, `JG`, `MID`, `ADC`, `SUP`) — píldoras clicables junto a `SR`/`ARAM` y Elo |
 | `*` / `f` / `ctrl+f` | Marcar favorito (`*` en lista, `f`/`*` en detalle) / mostrar solo favoritos (`ctrl+f` o clic en `★` en lista) |
+| `b` | Cargar build contra rival en LoL Ranked (usa el rival seleccionado en `Match.` o abre el selector filtrable) |
 | `=` / `c` | Comparación lado a lado (`=` en lista, `c` en detalle; dentro: `r`/`R` rol izq, `[`/`]` rol der, `x` intercambiar, `y` copiar) |
 | `:` / `w` | Búsqueda inversa de ítem — quién lo usa (`:` en lista, `w` dentro del popup de ítem) |
-| `y` / `e` | Copiar build en Markdown al portapapeles (`y`) / exportar Item Set de LoL o JSON de Deadlock (`e`) |
+| `y` / `e` | Copiar build en Markdown (`y`, incluye ajustes vs rival) / exportar Item Set de LoL (mapa 11 o 12 en ARAM) o JSON de Deadlock (`e`) |
 | `tab` | Cambiar criterio de orden en la lista / cambiar pestaña en detalle / cambiar ítem coincidente en búsqueda |
 | `1`-`7` | Saltar directamente a una pestaña (LoL: `Ítems`, `Ruta`, `Alt.`, `Resumen`, `Runas`, `Habil.`, `Match.`; Deadlock: `Ítems`, `Resumen`, `Matchups`, `Habilidades`) |
 | `←↑↓→`, `hjkl` | Mover selección entre tarjetas o filas (también en columnas navegables de Matchups) |

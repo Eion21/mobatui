@@ -351,7 +351,11 @@ func (a App) execPaletteAction(id string) (App, tea.Cmd) {
 		return a, toastCmd(i18n.Pick("Rol: SUP", "Role: SUP"))
 	case "copy_md":
 		if cb := a.detail.CurrentBuild(); cb != nil && a.session != nil && a.detail.champ != nil {
-			md := FormatQuickBuildMarkdown(a.session, a.detail.champ, cb)
+			var base *model.CleanBuild
+			if a.detail.matchupBuild != nil {
+				base = a.detail.baseBuild()
+			}
+			md := FormatQuickBuildMarkdownWithDiff(a.session, a.detail.champ, cb, base)
 			if _, err := copyToClipboard(md); err != nil {
 				return a, toastCmd(err.Error())
 			}

@@ -91,3 +91,60 @@ func TestWriteAtomicAndSafeFilename(t *testing.T) {
 		t.Fatalf("SafeFilename = %q", got)
 	}
 }
+
+func TestBuildLoLItemSetARAMAndMatchup(t *testing.T) {
+	aram := &model.CleanBuild{
+		Game:         model.GameLoL,
+		ChampionID:   103,
+		ChampionKey:  "Ahri",
+		ChampionName: "Ahri",
+		Role:         model.RoleAll,
+		Queue:        model.QueueARAM,
+		Tier:         model.TierDiamondPlus,
+		Patch:        "16.24",
+		CoreItems:    []model.RankedItem{{ItemStats: model.ItemStats{ID: 6653}}},
+	}
+	set := BuildLoLItemSet(aram, nil)
+	if !reflect.DeepEqual(set.AssociatedMaps, []int{12}) {
+		t.Fatalf("ARAM associatedMaps = %v, want [12]", set.AssociatedMaps)
+	}
+	wantARAMTitle := "MOBA TUI — Ahri (ARAM) [Dia+] 16.24"
+	if set.Title != wantARAMTitle {
+		t.Fatalf("ARAM title = %q, want %q", set.Title, wantARAMTitle)
+	}
+
+	vs := &model.CleanBuild{
+		Game:         model.GameLoL,
+		ChampionID:   103,
+		ChampionKey:  "Ahri",
+		ChampionName: "Ahri",
+		Role:         model.RoleMiddle,
+		Queue:        model.QueueRanked,
+		Tier:         model.TierMasterPlus,
+		Patch:        "16.24",
+		Matchup: &model.MatchupContext{
+			EnemyID:   157,
+			EnemyKey:  "Yasuo",
+			EnemyName: "Yasuo",
+		},
+		CoreItems: []model.RankedItem{{ItemStats: model.ItemStats{ID: 3157}}},
+	}
+	vsSet := BuildLoLItemSet(vs, nil)
+	if !reflect.DeepEqual(vsSet.AssociatedMaps, []int{11}) {
+		t.Fatalf("matchup associatedMaps = %v, want [11]", vsSet.AssociatedMaps)
+	}
+	wantVSTitle := "MOBA TUI — Ahri (MIDDLE vs Yasuo) [M+] 16.24"
+	if vsSet.Title != wantVSTitle {
+		t.Fatalf("matchup title = %q, want %q", vsSet.Title, wantVSTitle)
+	}
+
+	// Fallback to EnemyKey when EnemyName is empty and omit Emerald+ tier tag.
+	vs.Matchup.EnemyName = ""
+	vs.Tier = model.TierEmeraldPlus
+	vs.Patch = ""
+	fbSet := BuildLoLItemSet(vs, nil)
+	wantFBTitle := "MOBA TUI — Ahri (MIDDLE vs Yasuo)"
+	if fbSet.Title != wantFBTitle {
+		t.Fatalf("fallback title = %q, want %q", fbSet.Title, wantFBTitle)
+	}
+}

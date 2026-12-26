@@ -69,6 +69,8 @@ func reorderArgs(args []string) []string {
 		"lang":     true,
 		"locale":   true,
 		"out":      true,
+		"tier":     true,
+		"vs":       true,
 	}
 	boolFlags := map[string]bool{
 		"offline":         true,
@@ -80,6 +82,7 @@ func reorderArgs(args []string) []string {
 		"no-color":        true,
 		"itemset":         true,
 		"md":              true,
+		"aram":            true,
 		"h":               true,
 		"help":            true,
 	}
@@ -179,6 +182,9 @@ func main() {
 		itemsetOut    = flag.Bool("itemset", false, i18n.Pick("exportar build de LoL como JSON oficial de Item Set", "export LoL build as official Item Set JSON"))
 		mdOut         = flag.Bool("md", false, i18n.Pick("imprimir resumen de build en formato Markdown", "print build summary as Markdown"))
 		outFile       = flag.String("out", "", i18n.Pick("escribir la salida CLI en un archivo", "write CLI output to a file"))
+		aramMode      = flag.Bool("aram", false, i18n.Pick("modo ARAM de League of Legends", "League of Legends ARAM mode"))
+		tierFlag      = flag.String("tier", "", i18n.Pick("rango de Elo en LoL: all, gold+, plat+, emerald+, diamond+, master+, challenger", "LoL Elo bracket: all, gold+, plat+, emerald+, diamond+, master+, challenger"))
+		vsFlag        = flag.String("vs", "", i18n.Pick("rival de LoL para build contra matchup (solo Ranked)", "LoL enemy champion for counter matchup build (Ranked only)"))
 	)
 	// Añade la versión al texto de --help y acepta -version además de
 	// --version (flag ya trata ambos guiones por igual).
@@ -189,8 +195,8 @@ func main() {
 			version.Get().Line(),
 		))
 		fmt.Fprint(flag.CommandLine.Output(), i18n.Pick(
-			"Uso:\n  mobatui [opciones]\n  mobatui [opciones] <juego> [campeón/héroe] [rol]\n  mobatui [opciones] compare <juego> <campeónA> [rolA] [vs] <campeónB> [rolB]\n  mobatui [opciones] item <juego> <ítem>\n  mobatui completion <bash|zsh|fish|powershell>\n\nEjemplos:\n  mobatui lol ahri\n  mobatui lol ahri --itemset --out ahri.json\n  mobatui lol ahri --md\n  mobatui compare lol ahri vs syndra\n  mobatui item lol zhonya\n  mobatui deadlock abrams --json\n  mobatui lol ahri --tui\n\nOpciones:\n",
-			"Usage:\n  mobatui [options]\n  mobatui [options] <game> [champion/hero] [role]\n  mobatui [options] compare <game> <championA> [roleA] [vs] <championB> [roleB]\n  mobatui [options] item <game> <item>\n  mobatui completion <bash|zsh|fish|powershell>\n\nExamples:\n  mobatui lol ahri\n  mobatui lol ahri --itemset --out ahri.json\n  mobatui lol ahri --md\n  mobatui compare lol ahri vs syndra\n  mobatui item lol zhonya\n  mobatui deadlock abrams --json\n  mobatui lol ahri --tui\n\nOptions:\n",
+			"Uso:\n  mobatui [opciones]\n  mobatui [opciones] <juego> [campeón/héroe] [rol]\n  mobatui [opciones] lol <campeón> [rol] vs <rival> [rol]\n  mobatui [opciones] compare <juego> <campeónA> [rolA] [vs] <campeónB> [rolB]\n  mobatui [opciones] item <juego> <ítem>\n  mobatui completion <bash|zsh|fish|powershell>\n\nEjemplos:\n  mobatui lol ahri\n  mobatui lol ahri --aram\n  mobatui lol ahri mid --tier diamond+\n  mobatui lol ahri mid vs yasuo\n  mobatui lol ahri --itemset --out ahri.json\n  mobatui lol ahri --md\n  mobatui compare lol ahri vs syndra\n  mobatui item lol zhonya\n  mobatui deadlock abrams --json\n  mobatui lol ahri --tui\n\nOpciones:\n",
+			"Usage:\n  mobatui [options]\n  mobatui [options] <game> [champion/hero] [role]\n  mobatui [options] lol <champion> [role] vs <enemy> [role]\n  mobatui [options] compare <game> <championA> [roleA] [vs] <championB> [roleB]\n  mobatui [options] item <game> <item>\n  mobatui completion <bash|zsh|fish|powershell>\n\nExamples:\n  mobatui lol ahri\n  mobatui lol ahri --aram\n  mobatui lol ahri mid --tier diamond+\n  mobatui lol ahri mid vs yasuo\n  mobatui lol ahri --itemset --out ahri.json\n  mobatui lol ahri --md\n  mobatui compare lol ahri vs syndra\n  mobatui item lol zhonya\n  mobatui deadlock abrams --json\n  mobatui lol ahri --tui\n\nOptions:\n",
 		))
 		flag.PrintDefaults()
 	}
@@ -208,6 +214,24 @@ func main() {
 		fmt.Print(version.Get().Verbose())
 		return
 	}
+
+	var parsedTier model.Tier
+	if rawTier := strings.TrimSpace(*tierFlag); rawTier != "" {
+		t, ok := model.ParseTier(rawTier)
+		if !ok {
+			fatal(errors.New(i18n.Pickf(
+				"rango inválido %q (usa: all, gold+, plat+, emerald+, diamond+, master+, challenger)",
+				"invalid tier %q (use: all, gold+, plat+, emerald+, diamond+, master+, challenger)",
+				rawTier,
+			)))
+		}
+		parsedTier = t
+	}
+	lolQueue := model.QueueRanked
+	if *aramMode {
+		lolQueue = model.QueueARAM
+	}
+	vsFlagVal := strings.TrimSpace(*vsFlag)
 
 	pos := flag.Args()
 	if len(pos) > 0 && pos[0] == "completion" {
@@ -255,6 +279,9 @@ func main() {
 		targetGame model.Game
 		champQuery string
 		targetRole model.Role
+		enemyQuery string
+		enemyRole  model.Role
+		isMatchup  bool
 		quickCLI   bool
 	)
 	if len(pos) > 0 {
@@ -263,7 +290,7 @@ func main() {
 			subcmd = "__complete"
 		case "compare":
 			subcmd = "compare"
-			if *openTUI || *itemsetOut || *mdOut {
+			if *openTUI || *itemsetOut || *mdOut || *aramMode || parsedTier != "" || vsFlagVal != "" {
 				fatal(errors.New(i18n.Pick(
 					"compare solo admite -json, -no-color y -out",
 					"compare only supports -json, -no-color, and -out",
@@ -271,16 +298,50 @@ func main() {
 			}
 		case "item":
 			subcmd = "item"
-			if *openTUI || *itemsetOut || *mdOut {
+			if *openTUI || *itemsetOut || *mdOut || *aramMode || parsedTier != "" || vsFlagVal != "" {
 				fatal(errors.New(i18n.Pick(
 					"item solo admite -json, -no-color y -out",
 					"item only supports -json, -no-color, and -out",
 				)))
 			}
 		default:
-			targetGame, champQuery, targetRole, err = ui.ResolveQuickTarget(pos)
+			targetGame, champQuery, targetRole, enemyQuery, enemyRole, isMatchup, err = ui.ResolveQuickMatchupTarget(pos)
 			if err != nil {
 				fatal(err)
+			}
+			if vsFlagVal != "" {
+				if isMatchup {
+					fatal(errors.New(i18n.Pick(
+						"usa 'vs' posicional o -vs, no ambos a la vez",
+						"use either positional 'vs' or -vs, not both",
+					)))
+				}
+				if champQuery == "" {
+					fatal(errors.New(i18n.Pick(
+						"-vs requiere un campeón (ej. mobatui lol ahri --vs yasuo)",
+						"-vs requires a champion (e.g. mobatui lol ahri --vs yasuo)",
+					)))
+				}
+				enemyQuery = vsFlagVal
+				isMatchup = true
+			}
+			if targetGame != model.GameLoL && (*aramMode || parsedTier != "" || isMatchup) {
+				fatal(errors.New(i18n.Pick(
+					"-aram, -tier y builds contra rival solo están disponibles en League of Legends",
+					"-aram, -tier, and counter matchup builds are League of Legends only",
+				)))
+			}
+			if *aramMode && isMatchup {
+				fatal(errors.New(i18n.Pick(
+					"las builds contra rival son solo en Ranked (no se pueden combinar con -aram)",
+					"counter matchup builds are Ranked-only and cannot be combined with -aram",
+				)))
+			}
+			if *aramMode && targetRole != "" && targetRole != model.RoleAll {
+				fatal(errors.New(i18n.Pick(
+					"-aram no admite rol de carril (ej. mobatui lol ahri --aram)",
+					"-aram does not take a lane role (e.g. mobatui lol ahri --aram)",
+				)))
 			}
 			if *itemsetOut && (targetGame != model.GameLoL || champQuery == "") {
 				fatal(errors.New(i18n.Pick(
@@ -294,13 +355,24 @@ func main() {
 					"-md requires a champion/hero (e.g. mobatui lol ahri --md)",
 				)))
 			}
-			quickCLI = !*openTUI && (champQuery != "" || fmtCount > 0 || *outFile != "")
+			quickCLI = !*openTUI && (champQuery != "" || isMatchup || fmtCount > 0 || *outFile != "")
 		}
-	} else if fmtCount > 0 || *outFile != "" {
-		fatal(errors.New(i18n.Pick(
-			"las opciones de salida requieren un juego (ej. mobatui lol ahri --json)",
-			"output flags require a game (e.g. mobatui lol ahri --json)",
-		)))
+	} else {
+		if fmtCount > 0 || *outFile != "" {
+			fatal(errors.New(i18n.Pick(
+				"las opciones de salida requieren un juego (ej. mobatui lol ahri --json)",
+				"output flags require a game (e.g. mobatui lol ahri --json)",
+			)))
+		}
+		if vsFlagVal != "" {
+			fatal(errors.New(i18n.Pick(
+				"-vs requiere un campeón (ej. mobatui lol ahri --vs yasuo)",
+				"-vs requires a champion (e.g. mobatui lol ahri --vs yasuo)",
+			)))
+		}
+		if *aramMode {
+			targetGame = model.GameLoL
+		}
 	}
 
 	effectiveLocale := strings.TrimSpace(*locale)
@@ -389,6 +461,32 @@ func main() {
 				})
 			},
 		},
+		LoLBuildLoader: func(opts ui.LoLQueryOptions) ([]*model.ChampionBuilds, error) {
+			isDefault := opts.Queue.Effective() == model.QueueRanked && opts.Tier.Effective() == model.TierEmeraldPlus
+			champs, err := ddClient.Champions()
+			if err != nil {
+				if isDefault {
+					return ugg.LoadDir(*uggDir)
+				}
+				return nil, err
+			}
+			byID := make(map[int]string, len(champs))
+			for _, ch := range champs {
+				if id, err := strconv.Atoi(ch.Key); err == nil {
+					byID[id] = ch.ID
+				}
+			}
+			var fallback func() ([]*model.ChampionBuilds, error)
+			if isDefault {
+				fallback = func() ([]*model.ChampionBuilds, error) {
+					return ugg.LoadDir(*uggDir)
+				}
+			}
+			return lolClient.LoadBuildsWithOptions(byID, lolalytics.QueryOptions{
+				Queue: opts.Queue,
+				Tier:  opts.Tier,
+			}, fallback)
+		},
 		SingleBuildLoaders: map[model.Game]func(targets []ui.QuickTargetSpec) ([]*model.ChampionBuilds, error){
 			model.GameLoL: func(targets []ui.QuickTargetSpec) ([]*model.ChampionBuilds, error) {
 				lt := make([]lolalytics.ChampionTarget, 0, len(targets))
@@ -406,6 +504,33 @@ func main() {
 				}
 				return deadlockAPI.LoadHeroBuilds(ids)
 			},
+		},
+		LoLSingleBuildLoader: func(targets []ui.QuickTargetSpec, opts ui.LoLQueryOptions) ([]*model.ChampionBuilds, error) {
+			isDefault := opts.Queue.Effective() == model.QueueRanked && opts.Tier.Effective() == model.TierEmeraldPlus
+			lt := make([]lolalytics.ChampionTarget, 0, len(targets))
+			for _, t := range targets {
+				lt = append(lt, lolalytics.ChampionTarget{ID: t.ID, Key: t.Key, Role: t.Role})
+			}
+			var fallback func() ([]*model.ChampionBuilds, error)
+			if isDefault {
+				fallback = func() ([]*model.ChampionBuilds, error) {
+					return ugg.LoadDir(*uggDir)
+				}
+			}
+			return lolClient.LoadChampionsBuildsWithOptions(lt, lolalytics.QueryOptions{
+				Queue: opts.Queue,
+				Tier:  opts.Tier,
+			}, fallback)
+		},
+		LoLMatchupLoader: func(req ui.MatchupRequest) (*model.ChampionBuilds, error) {
+			return lolClient.LoadMatchupBuild(
+				req.ChampID, req.ChampKey, req.Role,
+				req.EnemyID, req.EnemyKey, req.EnemyRole,
+				lolalytics.QueryOptions{
+					Queue: model.QueueRanked,
+					Tier:  req.Tier,
+				},
+			)
 		},
 		// Progreso de la carga en la pantalla de carga: "124/200 · Ahri"
 		// (LoL, páginas campeón×carril) o "23/26 · Abrams" (Deadlock,
@@ -501,32 +626,43 @@ func main() {
 		return
 	}
 
+	lolOpts := ui.LoLQueryOptions{Queue: lolQueue, Tier: parsedTier}
 	if quickCLI {
 		var (
-			s   *ui.Session
-			err error
+			s     *ui.Session
+			champ *ui.ChampEntry
+			base  *model.CleanBuild
+			b     *model.CleanBuild
+			err   error
 		)
-		if champQuery != "" {
-			s, err = ui.LoadTargetedSession(targetGame, []ui.QuickQuery{{Query: champQuery, Role: targetRole}}, loader)
-		} else {
-			s, err = ui.LoadSession(targetGame, loader)
-		}
-		if err != nil {
-			fatal(err)
-		}
-		if champQuery == "" {
-			raw, err := json.MarshalIndent(ui.BuildQuickListReport(s), "", "  ")
+		if isMatchup {
+			s, champ, base, b, err = ui.LoadMatchupSession(champQuery, targetRole, enemyQuery, enemyRole, parsedTier, loader)
 			if err != nil {
 				fatal(err)
 			}
-			if err := writeCLIOutput(*outFile, append(raw, '\n')); err != nil {
+		} else {
+			if champQuery != "" {
+				s, err = ui.LoadTargetedSessionWithOptions(targetGame, []ui.QuickQuery{{Query: champQuery, Role: targetRole}}, lolOpts, loader)
+			} else {
+				s, err = ui.LoadSessionWithOptions(targetGame, lolOpts, loader)
+			}
+			if err != nil {
 				fatal(err)
 			}
-			return
-		}
-		champ, b, err := ui.ResolveQuickBuild(s, champQuery, targetRole)
-		if err != nil {
-			fatal(err)
+			if champQuery == "" {
+				raw, err := json.MarshalIndent(ui.BuildQuickListReport(s), "", "  ")
+				if err != nil {
+					fatal(err)
+				}
+				if err := writeCLIOutput(*outFile, append(raw, '\n')); err != nil {
+					fatal(err)
+				}
+				return
+			}
+			champ, b, err = ui.ResolveQuickBuild(s, champQuery, targetRole)
+			if err != nil {
+				fatal(err)
+			}
 		}
 		if *itemsetOut {
 			plan := s.LolPlan(b, champ.Key, b.Role, s.MissionStateFor(b.Role))
@@ -540,14 +676,14 @@ func main() {
 			return
 		}
 		if *mdOut {
-			md := ui.FormatQuickBuildMarkdown(s, champ, b)
+			md := ui.FormatQuickBuildMarkdownWithDiff(s, champ, b, base)
 			if err := writeCLIOutput(*outFile, []byte(md)); err != nil {
 				fatal(err)
 			}
 			return
 		}
 		if *jsonOut {
-			raw, err := json.MarshalIndent(ui.BuildQuickReport(s, champ, b), "", "  ")
+			raw, err := json.MarshalIndent(ui.BuildQuickReportWithDiff(s, champ, b, base), "", "  ")
 			if err != nil {
 				fatal(err)
 			}
@@ -557,7 +693,7 @@ func main() {
 			return
 		}
 		useColor := *outFile == "" && !*noColor && os.Getenv("NO_COLOR") == "" && isTerminal(os.Stdout)
-		if err := writeCLIOutput(*outFile, []byte(ui.FormatQuickBuild(s, champ, b, useColor))); err != nil {
+		if err := writeCLIOutput(*outFile, []byte(ui.FormatQuickBuildWithDiff(s, champ, b, base, useColor))); err != nil {
 			fatal(err)
 		}
 		return
@@ -585,8 +721,20 @@ func main() {
 	}
 
 	app := ui.NewApp(loader)
+	var tuiQueue model.Queue
+	if *aramMode {
+		tuiQueue = model.QueueARAM
+	} else if isMatchup {
+		tuiQueue = model.QueueRanked
+	}
+	if tuiQueue != "" || parsedTier != "" {
+		app = app.WithLoLOptions(tuiQueue, parsedTier)
+	}
 	if targetGame != "" {
 		app = app.WithStartTarget(targetGame, champQuery, targetRole)
+	}
+	if isMatchup && enemyQuery != "" {
+		app = app.WithStartMatchup(enemyQuery, enemyRole)
 	}
 	p := tea.NewProgram(app,
 		tea.WithAltScreen(),
