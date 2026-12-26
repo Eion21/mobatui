@@ -79,8 +79,14 @@ func (a App) listPreviewView(width, maxH int) string {
 	if sel == nil {
 		return render([]string{stDim.Render(truncate(i18n.Pick("Sin coincidencias para el filtro actual.", "No matches for the current filter."), innerW))})
 	}
-	mainIdx := sel.MainRoleIdx()
-	b := sel.Build(mainIdx)
+	var b *model.CleanBuild
+	activeRole := a.list.RoleFilter()
+	if activeRole != "" {
+		b = sel.ByRole[activeRole]
+	}
+	if b == nil {
+		b = sel.Build(sel.MainRoleIdx())
+	}
 	if b == nil {
 		return render([]string{
 			stTitle.Render(truncate(sel.Name, innerW)),

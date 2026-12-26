@@ -18,15 +18,34 @@ import (
 // champItem adapta un ChampEntry a la lista de bubbles: un campeón por
 // fila, con todos sus roles resumidos en la descripción.
 type champItem struct {
-	champ   *ChampEntry
-	session *Session
+	champ      *ChampEntry
+	session    *Session
+	isFav      bool
+	activeRole model.Role
 }
 
 func (i champItem) Title() string {
+	if i.isFav {
+		return "★ " + i.champ.Name
+	}
 	return i.champ.Name
 }
 
 func (i champItem) Description() string {
+	if i.activeRole != "" {
+		if b := i.champ.ByRole[i.activeRole]; b != nil {
+			top := "—"
+			if len(b.CoreItems) > 0 {
+				top = i.session.ItemName(b.CoreItems[0].ID)
+			}
+			return fmt.Sprintf("%s %s · %s %s  │  top: %s",
+				stValue.Render(roleShort(i.activeRole)),
+				winRateStyle(b.WinRate).Render(pct(b.WinRate)),
+				stDim.Render(nThousand(b.Total.Games)),
+				stDim.Render(i18n.Pick("partidas", "games")),
+				top)
+		}
+	}
 	b := i.champ.Build(i.champ.MainRoleIdx())
 	if b == nil {
 		// Campeón sin rol canónico: no hay build que describir.
@@ -83,7 +102,10 @@ type buildList struct {
 	// sortMode: 0 WR desc · 1 partidas desc · 2 nombre A-Z.
 	sortMode int
 	// filterBuf acumula el texto del filtro propio (SetFilterText).
-	filterBuf string
+	filterBuf  string
+	roleFilter model.Role
+	favOnly    bool
+	favorites  map[string]bool
 }
 
 // SortModes son los órdenes disponibles, en ciclo con `tab`.
@@ -134,11 +156,41 @@ func newListDelegate() list.DefaultDelegate {
 
 // sortChampions ordena una copia de la lista según el modo.
 func sortChampions(champs []*ChampEntry, mode int) []*ChampEntry {
+	return sortChampionsForRole(champs, mode, "")
+}
+
+func sortChampionsForRole(champs []*ChampEntry, mode int, role model.Role) []*ChampEntry {
 	out := append([]*ChampEntry(nil), champs...)
+	buildOf := func(c *ChampEntry) *model.CleanBuild {
+		if role != "" {
+			if b := c.ByRole[role]; b != nil {
+				return b
+			}
+		}
+		return c.Build(c.MainRoleIdx())
+	}
+	wrOf := func(c *ChampEntry) float64 {
+		if b := buildOf(c); b != nil {
+			return b.WinRate
+		}
+		return 0
+	}
+	gamesOf := func(c *ChampEntry) int {
+		if b := buildOf(c); b != nil {
+			return b.Total.Games
+		}
+		return 0
+	}
+	wilsonOf := func(c *ChampEntry) float64 {
+		if b := buildOf(c); b != nil {
+			return clean.WilsonLower(b.Total.Wins, b.Total.Games)
+		}
+		return 0
+	}
 	switch mode {
 	case 1: // partidas
 		sort.SliceStable(out, func(i, j int) bool {
-			return mainGames(out[i]) > mainGames(out[j])
+			return gamesOf(out[i]) > gamesOf(out[j])
 		})
 	case 2: // nombre
 		sort.SliceStable(out, func(i, j int) bool { return out[i].Name < out[j].Name })
@@ -147,11 +199,11 @@ func sortChampions(champs []*ChampEntry, mode int) []*ChampEntry {
 		// al 100%: Wilson penaliza las muestras pequeñas, igual que en
 		// ítems y runas.
 		sort.SliceStable(out, func(i, j int) bool {
-			wi, wj := mainWilson(out[i]), mainWilson(out[j])
+			wi, wj := wilsonOf(out[i]), wilsonOf(out[j])
 			if wi != wj {
 				return wi > wj
 			}
-			return mainWR(out[i]) > mainWR(out[j])
+			return wrOf(out[i]) > wrOf(out[j])
 		})
 	}
 	return out
@@ -184,23 +236,126 @@ func mainWilson(c *ChampEntry) float64 {
 	return 0
 }
 
+// rebuildItems refreshes list items using active role filter, favorites filter,
+// and sort mode while keeping the highlighted champion and text filter intact.
+func (bl *buildList) rebuildItems() {
+	if bl.session == nil {
+		return
+	}
+	prevKey := ""
+	if sel := bl.SelectedChampion(); sel != nil {
+		prevKey = sel.Key
+	}
+	prevFilter := bl.filterBuf
+
+	filtered := make([]*ChampEntry, 0, len(bl.session.Champions))
+	for _, c := range bl.session.Champions {
+		if bl.roleFilter != "" && c.ByRole[bl.roleFilter] == nil {
+			continue
+		}
+		if bl.favOnly && !bl.favorites[c.Key] {
+			continue
+		}
+		filtered = append(filtered, c)
+	}
+	ordered := sortChampionsForRole(filtered, bl.sortMode, bl.roleFilter)
+	items := make([]list.Item, 0, len(ordered))
+	for _, c := range ordered {
+		items = append(items, champItem{
+			champ:      c,
+			session:    bl.session,
+			isFav:      bl.favorites[c.Key],
+			activeRole: bl.roleFilter,
+		})
+	}
+	_ = bl.Model.SetItems(items)
+	if prevFilter != "" {
+		bl.filterBuf = prevFilter
+		bl.Model.SetFilterText(prevFilter)
+	}
+	if prevKey != "" {
+		bl.SelectChampion(prevKey)
+	}
+}
+
+// SetFavorites updates the favorite key set and refreshes list decorations/filtering.
+func (bl *buildList) SetFavorites(keys []string) {
+	if len(keys) == 0 {
+		bl.favorites = nil
+	} else {
+		m := make(map[string]bool, len(keys))
+		for _, k := range keys {
+			if k != "" {
+				m[k] = true
+			}
+		}
+		bl.favorites = m
+	}
+	bl.rebuildItems()
+}
+
+// SetRoleFilter filters LoL champions to those with data for role r ("" = all).
+func (bl *buildList) SetRoleFilter(r model.Role) {
+	if bl.session == nil || bl.session.Game != model.GameLoL {
+		return
+	}
+	if bl.roleFilter == r {
+		return
+	}
+	bl.roleFilter = r
+	bl.rebuildItems()
+}
+
+// CycleRoleFilter cycles "" -> TOP -> JUNGLE -> MIDDLE -> BOTTOM -> SUPPORT -> "".
+func (bl *buildList) CycleRoleFilter(delta int) model.Role {
+	if bl.session == nil || bl.session.Game != model.GameLoL {
+		return ""
+	}
+	order := append([]model.Role{""}, model.AllRoles...)
+	cur := 0
+	for i, r := range order {
+		if r == bl.roleFilter {
+			cur = i
+			break
+		}
+	}
+	next := (cur + delta) % len(order)
+	if next < 0 {
+		next += len(order)
+	}
+	bl.roleFilter = order[next]
+	bl.rebuildItems()
+	return bl.roleFilter
+}
+
+// ToggleFavOnly toggles showing only favorited champions/heroes.
+func (bl *buildList) ToggleFavOnly() bool {
+	bl.favOnly = !bl.favOnly
+	bl.rebuildItems()
+	return bl.favOnly
+}
+
+// RoleFilter returns the currently active LoL role filter ("" = all).
+func (bl buildList) RoleFilter() model.Role { return bl.roleFilter }
+
+// FavOnly reports whether the favorites-only filter is enabled.
+func (bl buildList) FavOnly() bool { return bl.favOnly }
+
 // LoadSession rellena la lista con un ítem por campeón/héroe, ordenado
 // según el modo.
 func (bl *buildList) LoadSession(s *Session, sortMode int) {
 	bl.session = s
 	bl.sortMode = sortMode
 	bl.filterBuf = ""
+	bl.roleFilter = ""
+	bl.favOnly = false
 	bl.Model.ResetFilter()
 	bl.Title = i18n.Pick("Campeones", "Champions")
 	if s.Game == model.GameDeadlock {
 		bl.Title = i18n.Pick("Héroes", "Heroes")
 	}
 	bl.FilterInput.Prompt = stValue.Render(i18n.Pick("filtrar: ", "filter: "))
-	items := make([]list.Item, 0, len(s.Champions))
-	for _, c := range sortChampions(s.Champions, sortMode) {
-		items = append(items, champItem{champ: c, session: s})
-	}
-	_ = bl.Model.SetItems(items)
+	bl.rebuildItems()
 }
 
 // SelectChampion mueve el cursor al campeón indicado (restaurar la
@@ -218,13 +373,7 @@ func (bl *buildList) SelectChampion(key string) bool {
 // CycleSort avanza al siguiente orden y reordena la lista.
 func (bl *buildList) CycleSort() string {
 	bl.sortMode = (bl.sortMode + 1) % len(SortModes)
-	if bl.session != nil {
-		items := make([]list.Item, 0, len(bl.session.Champions))
-		for _, c := range sortChampions(bl.session.Champions, bl.sortMode) {
-			items = append(items, champItem{champ: c, session: bl.session})
-		}
-		_ = bl.Model.SetItems(items)
-	}
+	bl.rebuildItems()
 	return sortModeLabel(bl.sortMode)
 }
 
