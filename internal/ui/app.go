@@ -499,6 +499,9 @@ type Loader struct {
 	// reciente. Se ejecuta UNA vez por arranque en segundo plano; nil =
 	// comprobación desactivada (-no-update-check, config u offline).
 	UpdateCheck func(context.Context) (UpdateInfo, error)
+	// SkipArt omite la decodificación de PNG y el pre-render ASCII/half-block
+	// (usado por el modo CLI rápido, que no muestra imágenes).
+	SkipArt bool
 }
 
 // loadBuilds resuelve la fuente de builds crudos de un juego.
@@ -616,7 +619,7 @@ func LoadSession(g model.Game, l Loader) (*Session, error) {
 	// ASCII grandes (color con bordes/dither y mono con tinte dorado)
 	// para el toggle `a`. Ítems: half-blocks para las tarjetas (todas
 	// las core y las botas).
-	if p := l.Providers[g]; p != nil {
+	if p := l.Providers[g]; p != nil && !l.SkipArt {
 		const itemCols = 12
 		for _, e := range s.Champions {
 			raw, err := p.ChampionIcon(e.Key)
@@ -759,6 +762,11 @@ type App struct {
 	update *UpdateInfo
 	// updateChecked evita repetir la comprobación en cada re-entrada.
 	updateChecked bool
+	// startGame/startChamp/startRole permiten saltar directo a un juego o
+	// detalle al arrancar (p. ej. `mobatui lol ahri --tui`).
+	startGame  model.Game
+	startChamp string
+	startRole  model.Role
 }
 
 // UpdateInfo describe una versión más reciente publicada.
@@ -819,6 +827,26 @@ func NewApp(loader Loader) App {
 		}
 	}
 	return app
+}
+
+// WithStartTarget configures App to load g immediately on startup and,
+// when champQuery is non-empty, jump straight into that champion/hero detail.
+func (a App) WithStartTarget(g model.Game, champQuery string, role model.Role) App {
+	if g == "" {
+		return a
+	}
+	a.startGame = g
+	a.startChamp = strings.TrimSpace(champQuery)
+	a.startRole = role
+	for i, spec := range game.All {
+		if spec.ID == g {
+			a.pickIdx = i
+			break
+		}
+	}
+	a.screen = screenLoading
+	a.status = i18n.Pickf("cargando %s…", "loading %s…", g.DisplayName())
+	return a
 }
 
 // ─── atajos y ayuda ────────────────────────────────────────────────
@@ -979,21 +1007,24 @@ func (a App) startLoad(g model.Game) (App, tea.Cmd) {
 }
 
 func (a App) Init() tea.Cmd {
+	var cmds []tea.Cmd
+	if a.startGame != "" {
+		cmds = append(cmds, loadSessionCmd(a.startGame, a.loader, nil), a.spinner.Tick)
+	}
+	if !a.cfg.MonitorOff {
+		cmds = append(cmds, a.startMonitor())
+	}
 	// Comprobación de versión: una sola vez por arranque y en paralelo
 	// con el resto. Si no hay comprobador (opt-out, offline o -no-update-check)
 	// no se lanza nada.
 	if !a.updateChecked && a.loader.UpdateCheck != nil && !a.cfg.UpdateCheckOff {
 		a.updateChecked = true
-		var cmds []tea.Cmd
-		if !a.cfg.MonitorOff {
-			cmds = append(cmds, a.startMonitor())
-		}
-		return tea.Batch(append(cmds, checkUpdateCmd(a.loader.UpdateCheck))...)
+		cmds = append(cmds, checkUpdateCmd(a.loader.UpdateCheck))
 	}
-	if a.cfg.MonitorOff {
+	if len(cmds) == 0 {
 		return nil
 	}
-	return a.startMonitor()
+	return tea.Batch(cmds...)
 }
 
 // ─── monitor de juegos ─────────────────────────────────────────────
@@ -1344,6 +1375,69 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		a.status = statusLine(m.session)
 		a.screen = screenList
+
+		if a.startGame != "" && m.game == a.startGame {
+			targetChamp, targetRole := a.startChamp, a.startRole
+			a.startGame, a.startChamp, a.startRole = "", "", ""
+			if targetChamp != "" {
+				champ, matches := FindChampion(m.session, targetChamp)
+				if champ != nil {
+					a.list.SelectChampion(champ.Key)
+					a.detail = newDetailView(champ, m.session)
+					a.detail.width = a.width
+					a.detail.height = a.height
+					a.detail.applyCfg(a.cfg)
+					var toast tea.Cmd
+					if targetRole != "" {
+						foundRole := false
+						for i, r := range champ.Roles {
+							if r == targetRole {
+								a.detail.roleIdx = i
+								foundRole = true
+								break
+							}
+						}
+						if !foundRole && len(champ.Roles) > 0 {
+							avail := make([]string, 0, len(champ.Roles))
+							for _, r := range champ.Roles {
+								avail = append(avail, r.String())
+							}
+							toast = toastCmd(i18n.Pickf(
+								"Rol %s no disponible (%s)",
+								"Role %s unavailable (%s)",
+								targetRole.String(), strings.Join(avail, ", "),
+							))
+						}
+					}
+					a.detail.sync()
+					a.screen = screenDetail
+					if cb := a.detail.CurrentBuild(); cb != nil {
+						a.cfg.LastGame = string(m.game)
+						a.cfg.LastChampion = champ.Key
+						a.cfg.LastRole = cb.Role.String()
+						a.cfg.LastTab = a.detail.tab
+						a.cfg.SeenHint = true
+						a.cfg.Save()
+					}
+					return a, tea.Batch(runsCmdFor(a), hybridCmdFor(a), a.detail.artCmd(), toast)
+				}
+				a.list.filterBuf = targetChamp
+				a.list.Model.SetFilterText(targetChamp)
+				if len(matches) > 1 {
+					return a, toastCmd(i18n.Pickf(
+						"Varias coincidencias para %q",
+						"Multiple matches for %q",
+						targetChamp,
+					))
+				}
+				return a, toastCmd(i18n.Pickf(
+					"No se encontró %q",
+					"%q not found",
+					targetChamp,
+				))
+			}
+		}
+
 		return a, toastCmd(i18n.Pickf("%s listo", "%s ready", m.session.Game.DisplayName()))
 	}
 

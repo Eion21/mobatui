@@ -40,7 +40,7 @@ Desarrollada en Go con [Bubble Tea](https://github.com/charmbracelet/bubbletea) 
 
 - **Cero bloat:** Un único binario estático en Go en tu terminal — sin suites en segundo plano, sin el consumo de Electron, sin anuncios ni ventanas emergentes.
 - **Honestidad estadística:** Los rankings usan la cota inferior de Wilson y evaluación posterior Beta-Binomial. Cada recomendación muestra fuente, parche, tamaño de muestra y confianza (*alta / moderada / baja*) — nunca presentada como «probabilidad de ganar».
-- **Arte truecolor adaptable:** Iconos de ítems, árboles de runas y retratos que se ajustan automáticamente al ancho del terminal (texto bajo 60 columnas, 3 cols entre 60–99, 4 cols entre 100–117 y 6 cols desde 118+).
+- **Arte truecolor adaptable + vista previa en vivo:** Iconos de ítems, árboles de runas y retratos que se ajustan automáticamente al ancho del terminal (texto bajo 60 columnas, 3 cols entre 60–99, 4 cols entre 100–117 y 6 cols desde 118+). En terminales `>= 100` columnas, la lista de campeones/héroes muestra a la derecha una vista previa en vivo de la build seleccionada.
 - **Offline-first + detección en partida:** Caché en disco con TTL, degradación controlada (stale-if-error) y fixtures incluidos. El monitor opcional (`m`) detecta si el juego está abierto y, en League of Legends, identifica tu campeón en tiempo real vía *Live Client Data API* (`127.0.0.1:2999`).
 - **Bilingüe (`en` / `es`):** Detecta el idioma del sistema, usa inglés por defecto si no coincide y empareja automáticamente el `locale` de Data Dragon.
 - **Aviso de versión sin autoactualizarse:** `mobatui --version` muestra versión, commit, Go y plataforma. Al arrancar consulta GitHub Releases en segundo plano y avisa si hay una versión nueva (se desactiva con `-no-update-check` o `-offline`).
@@ -142,11 +142,29 @@ MOBA TUI resuelve el idioma de la interfaz en este orden exacto:
 
 Si omites `-locale`, Data Dragon de Riot sigue automáticamente al idioma activo (`en` → `en_US`, `es` → `es_ES`).
 
+### CLI rápido y salto directo
+
+Consulta una build directo en la terminal (omite renderizado de iconos), genera JSON para scripts o salta directo a la TUI interactiva:
+
+```bash
+mobatui lol ahri                        # Resumen plano/con color (sin ANSI si se redirige o con NO_COLOR)
+mobatui lol "lee sin" jungle            # Nombre con espacio y rol explícito
+mobatui deadlock abrams --json          # Reporte JSON estructurado de la build
+mobatui lol --json                      # Lista JSON ordenada por cota inferior de Wilson
+mobatui lol                             # Abre la TUI directo en la lista de LoL
+mobatui lol ahri --tui                  # Salta directo a la vista de detalle de Ahri
+```
+
+Los flags funcionan tanto antes como después de los argumentos posicionales.
+
 | Flag | Por defecto | Descripción |
 | --- | --- | --- |
 | `-version` / `--version` | — | Muestra versión, commit, Go y plataforma, y sale sin tocar caché ni red |
 | `-lang` | `""` (`auto`) | Idioma de la interfaz: `en`, `es` o `auto` |
 | `-locale` | según `-lang` | Fuerza el idioma de Data Dragon para League of Legends (p. ej. `en_US`, `es_ES`, `ko_KR`) |
+| `-json` | `false` | Imprime la salida rápida en formato JSON (requiere indicar juego) |
+| `-tui` | `false` | Abre directamente la TUI interactiva en el juego/campeón indicado |
+| `-no-color` | `false` | Desactiva colores ANSI en modo CLI rápido (también respeta `NO_COLOR` y salidas no-TTY) |
 | `-data` | `~/.cache/mobatui` | Directorio para la caché en tiempo de ejecución |
 | `-offline` | `false` | Modo sin red: usa únicamente caché local y fixtures (también desactiva el aviso de versión) |
 | `-no-update-check` | `false` | No comprobar si hay una versión nueva en GitHub |

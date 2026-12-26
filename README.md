@@ -40,7 +40,7 @@ Built in Go with [Bubble Tea](https://github.com/charmbracelet/bubbletea) and [L
 
 - **Zero bloat:** Single static Go binary in your terminal — no background overlay suite, no Electron memory footprint, no ads or pop-ups.
 - **Statistical honesty:** Rankings use a Wilson lower bound and Beta-Binomial posterior evaluation. Every recommendation shows its source, patch, sample size, and confidence (*high / moderate / low*) — never presented as a "win probability".
-- **Adaptive truecolor visuals:** Item icons, rune trees, and hero/champion portraits automatically adapt to your terminal width (text below 60 cols, 3-col icons from 60–99, 4-col from 100–117, 6-col from 118+).
+- **Adaptive truecolor visuals + live preview:** Item icons, rune trees, and portraits automatically adapt to your terminal width (text below 60 cols, 3-col icons from 60–99, 4-col from 100–117, 6-col from 118+). On terminals `>= 100` cols, the champion/hero list shows a live side-by-side build preview panel as you browse.
 - **Offline-first + live detection:** Disk cache with TTL, stale-if-error degradation, and bundled fixtures when offline. Optional match monitor (`m`) detects running games and identifies your live League of Legends champion via the local *Live Client Data API* (`127.0.0.1:2999`).
 - **Bilingual (`en` / `es`):** Auto-detects your system locale, defaults to English, and pairs Data Dragon item/champion locales automatically.
 - **Update-aware without auto-updating:** `mobatui --version` prints version, commit, Go version, and platform. Startup checks GitHub Releases asynchronously and notifies if a newer version exists (disable with `-no-update-check` or `-offline`).
@@ -142,11 +142,29 @@ MOBA TUI chooses its interface language in this exact order:
 
 When `-locale` is omitted, Riot Data Dragon automatically follows the active UI language (`en` → `en_US`, `es` → `es_ES`).
 
+### Quick CLI & direct jump
+
+Query a build right in your terminal (skips icon rendering), pipe JSON to scripts, or jump straight into the interactive TUI:
+
+```bash
+mobatui lol ahri                        # Plain/colored summary (auto-disables ANSI when piped or with NO_COLOR)
+mobatui lol "lee sin" jungle            # Multi-word name and explicit role
+mobatui deadlock abrams --json          # Structured JSON build report
+mobatui lol --json                      # Full roster JSON sorted by Wilson lower bound
+mobatui lol                             # Launch TUI directly on the LoL list
+mobatui lol ahri --tui                  # Jump straight into Ahri's interactive detail view
+```
+
+Flags work before or after positional arguments.
+
 | Flag | Default | Description |
 | --- | --- | --- |
 | `-version` / `--version` | — | Print version, commit, Go version, and platform, then exit without touching cache or network |
 | `-lang` | `""` (`auto`) | UI language: `en`, `es`, or `auto` |
 | `-locale` | matches `-lang` | Override Data Dragon locale for League of Legends (e.g. `en_US`, `es_ES`, `ko_KR`) |
+| `-json` | `false` | Print quick CLI output as JSON (requires a game argument) |
+| `-tui` | `false` | Open directly in the interactive TUI for the requested game/champion |
+| `-no-color` | `false` | Disable ANSI colors in quick CLI mode (also honors `NO_COLOR` and non-TTY stdout) |
 | `-data` | `~/.cache/mobatui` | Runtime cache directory |
 | `-offline` | `false` | Offline mode: use only local cache and fixtures (also disables the update notice) |
 | `-no-update-check` | `false` | Skip checking GitHub for a newer release |

@@ -7,6 +7,8 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -54,6 +56,70 @@ func peekLangFlag(args []string) string {
 	return ""
 }
 
+// reorderArgs moves known flags ahead of positional arguments while respecting
+// `--`, so `mobatui lol ahri --json` works identically to `mobatui --json lol ahri`.
+func reorderArgs(args []string) []string {
+	valueFlags := map[string]bool{
+		"data":     true,
+		"ugg":      true,
+		"deadlock": true,
+		"lang":     true,
+		"locale":   true,
+	}
+	boolFlags := map[string]bool{
+		"offline":         true,
+		"refresh":         true,
+		"version":         true,
+		"no-update-check": true,
+		"json":            true,
+		"tui":             true,
+		"no-color":        true,
+		"h":               true,
+		"help":            true,
+	}
+
+	var flags, positional []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			positional = append(positional, args[i:]...)
+			break
+		}
+		if len(a) > 1 && strings.HasPrefix(a, "-") {
+			trimmed := strings.TrimLeft(a, "-")
+			name, _, hasEq := strings.Cut(trimmed, "=")
+			if valueFlags[name] {
+				flags = append(flags, a)
+				if !hasEq && i+1 < len(args) {
+					i++
+					flags = append(flags, args[i])
+				}
+				continue
+			}
+			if boolFlags[name] {
+				flags = append(flags, a)
+				continue
+			}
+			// Preserve unknown flags ahead of positionals so flag.Parse reports them.
+			flags = append(flags, a)
+			continue
+		}
+		positional = append(positional, a)
+	}
+	return append(flags, positional...)
+}
+
+func isTerminal(f *os.File) bool {
+	if f == nil {
+		return false
+	}
+	fi, err := f.Stat()
+	if err != nil {
+		return false
+	}
+	return fi.Mode()&os.ModeCharDevice != 0
+}
+
 // defaultDataDir resuelve la caché runtime fuera del directorio de
 // trabajo. Un binario instalado con `go install` no corre en el repo, así
 // que "data" relativo escribiría en cualquier sitio: se usa el directorio
@@ -81,8 +147,9 @@ func defaultFixtureDir(sub string) string {
 }
 
 func main() {
+	reordered := reorderArgs(os.Args[1:])
 	cfgLang := config.Load().Lang
-	if l, err := i18n.Resolve(peekLangFlag(os.Args[1:]), cfgLang, os.Getenv); err == nil {
+	if l, err := i18n.Resolve(peekLangFlag(reordered), cfgLang, os.Getenv); err == nil {
 		i18n.Set(l)
 	} else {
 		// Invalid -lang values are reported cleanly after flag.Parse,
@@ -100,6 +167,9 @@ func main() {
 		refresh       = flag.Bool("refresh", false, i18n.Pick("invalidar la caché estática antes de arrancar", "invalidate static cache before starting"))
 		showVersion   = flag.Bool("version", false, i18n.Pick("mostrar la versión y salir", "print version and exit"))
 		noUpdateCheck = flag.Bool("no-update-check", false, i18n.Pick("no comprobar si hay una versión nueva", "skip checking GitHub for updates"))
+		jsonOut       = flag.Bool("json", false, i18n.Pick("imprimir salida rápida en formato JSON", "print quick CLI output as JSON"))
+		openTUI       = flag.Bool("tui", false, i18n.Pick("abrir directamente en la TUI interactiva", "open directly in the interactive TUI"))
+		noColor       = flag.Bool("no-color", false, i18n.Pick("desactivar colores ANSI en modo CLI rápido", "disable ANSI colors in quick CLI mode"))
 	)
 	// Añade la versión al texto de --help y acepta -version además de
 	// --version (flag ya trata ambos guiones por igual).
@@ -110,12 +180,12 @@ func main() {
 			version.Get().Line(),
 		))
 		fmt.Fprint(flag.CommandLine.Output(), i18n.Pick(
-			"Uso:\n  mobatui [opciones]\n\nOpciones:\n",
-			"Usage:\n  mobatui [options]\n\nOptions:\n",
+			"Uso:\n  mobatui [opciones]\n  mobatui [opciones] <juego> [campeón/héroe] [rol]\n\nEjemplos:\n  mobatui lol ahri\n  mobatui lol \"lee sin\" jungle\n  mobatui deadlock abrams --json\n  mobatui lol ahri --tui\n\nOpciones:\n",
+			"Usage:\n  mobatui [options]\n  mobatui [options] <game> [champion/hero] [role]\n\nExamples:\n  mobatui lol ahri\n  mobatui lol \"lee sin\" jungle\n  mobatui deadlock abrams --json\n  mobatui lol ahri --tui\n\nOptions:\n",
 		))
 		flag.PrintDefaults()
 	}
-	flag.Parse()
+	_ = flag.CommandLine.Parse(reordered)
 
 	lang, err := i18n.Resolve(*langFlag, cfgLang, os.Getenv)
 	if err != nil {
@@ -128,6 +198,34 @@ func main() {
 	if *showVersion {
 		fmt.Print(version.Get().Verbose())
 		return
+	}
+
+	pos := flag.Args()
+	var (
+		targetGame model.Game
+		champQuery string
+		targetRole model.Role
+		quickCLI   bool
+	)
+	if len(pos) == 0 {
+		if *jsonOut {
+			fatal(errors.New(i18n.Pick(
+				"-json requiere un juego (ej. mobatui lol ahri --json)",
+				"-json requires a game (e.g. mobatui lol ahri --json)",
+			)))
+		}
+	} else {
+		targetGame, champQuery, targetRole, err = ui.ResolveQuickTarget(pos)
+		if err != nil {
+			fatal(err)
+		}
+		if *openTUI && *jsonOut {
+			fatal(errors.New(i18n.Pick(
+				"no se pueden combinar -json y -tui",
+				"-json and -tui cannot be used together",
+			)))
+		}
+		quickCLI = !*openTUI && (champQuery != "" || *jsonOut)
 	}
 
 	effectiveLocale := strings.TrimSpace(*locale)
@@ -161,6 +259,7 @@ func main() {
 	loader := ui.Loader{
 		UggDir:      *uggDir,
 		DeadlockDir: *deadlockDir,
+		SkipArt:     quickCLI,
 		Providers: map[model.Game]staticdata.Provider{
 			model.GameLoL:      ddClient,
 			model.GameDeadlock: deadlockAPI,
@@ -198,6 +297,36 @@ func main() {
 		},
 	}
 
+	if quickCLI {
+		s, err := ui.LoadSession(targetGame, loader)
+		if err != nil {
+			fatal(err)
+		}
+		if champQuery == "" {
+			enc := json.NewEncoder(os.Stdout)
+			enc.SetIndent("", "  ")
+			if err := enc.Encode(ui.BuildQuickListReport(s)); err != nil {
+				fatal(err)
+			}
+			return
+		}
+		champ, b, err := ui.ResolveQuickBuild(s, champQuery, targetRole)
+		if err != nil {
+			fatal(err)
+		}
+		if *jsonOut {
+			enc := json.NewEncoder(os.Stdout)
+			enc.SetIndent("", "  ")
+			if err := enc.Encode(ui.BuildQuickReport(s, champ, b)); err != nil {
+				fatal(err)
+			}
+			return
+		}
+		useColor := !*noColor && os.Getenv("NO_COLOR") == "" && isTerminal(os.Stdout)
+		fmt.Print(ui.FormatQuickBuild(s, champ, b, useColor))
+		return
+	}
+
 	// Comprobación de versión: desactivada por -no-update-check o por
 	// -offline. Reutiliza la caché de la app con TTL de 24 h, así que
 	// tampoco repite peticiones ni envenena la caché de builds.
@@ -219,7 +348,11 @@ func main() {
 		}
 	}
 
-	p := tea.NewProgram(ui.NewApp(loader),
+	app := ui.NewApp(loader)
+	if targetGame != "" {
+		app = app.WithStartTarget(targetGame, champQuery, targetRole)
+	}
+	p := tea.NewProgram(app,
 		tea.WithAltScreen(),
 		tea.WithMouseCellMotion(),
 	)
