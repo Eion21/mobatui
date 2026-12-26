@@ -1,12 +1,8 @@
 # Propuesta: sección «Quick install» para los README
 
-**No aplicar todavía.** Los tres gestores están sin publicar. Mostrar
-`winget install` o `brew install` en el README haría que los usuarios
-ejecutaran comandos que fallan.
+**Estado actual: Nivel 1 aplicado para `v0.2.2`.** **Homebrew** (`Eion21/homebrew-tap`) y **Scoop** (`Eion21/scoop-bucket`) ya están publicados y documentados en `README.md` y `README.es.md`. **WinGet** (`Eion21.MOBATUI`) sigue sin publicar: no escribir `winget install` hasta que el PR esté fusionado en `microsoft/winget-pkgs`.
 
-Cuando cada gestor esté realmente publicado, sustituir la sección
-`## Instalación rápida` (README.es.md) y `## Quick install`
-(README.md) por la versión correspondiente.
+Cuando WinGet esté realmente publicado, sustituir el aviso de WinGet y aplicar el **Nivel 2** en `## Instalación rápida` (`README.es.md`) y `## Quick install` (`README.md`).
 
 ---
 

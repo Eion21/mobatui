@@ -53,7 +53,26 @@ Desarrollada en Go con [Bubble Tea](https://github.com/charmbracelet/bubbletea) 
 - Una **terminal con soporte Truecolor** (Kitty, Alacritty, WezTerm, Ghostty, Windows Terminal, iTerm2, etc.) para visualizar iconos y retratos.
 - **Plataformas:** Linux es la plataforma principal; macOS y Windows están soportados en código y CI.
 
-### Binarios precompilados (recomendado)
+### Homebrew (macOS / Linux)
+
+```bash
+brew install --cask eion21/tap/mobatui
+```
+
+Actualiza después con `brew upgrade --cask mobatui`.
+
+> **Primer arranque en macOS:** los binarios de release no están firmados ni notarizados por Apple, así que macOS mostrará un aviso de Gatekeeper la primera vez que ejecutes `mobatui`. Permítelo una vez desde *Ajustes del Sistema → Privacidad y seguridad → «Abrir igualmente»*. No hace falta desactivar Gatekeeper.
+
+### Scoop (Windows)
+
+```powershell
+scoop bucket add eion21 https://github.com/Eion21/scoop-bucket
+scoop install eion21/mobatui
+```
+
+Actualiza después con `scoop update mobatui`.
+
+### Binarios precompilados
 
 Descarga el archivo de tu plataforma desde [GitHub Releases](https://github.com/Eion21/mobatui/releases/latest):
 
@@ -71,8 +90,6 @@ tar -xzf mobatui_*_linux_amd64.tar.gz
 ```
 
 También hay paquetes `.deb` para Debian/Ubuntu y `.rpm` para Fedora/RHEL.
-
-> **Primer arranque en macOS:** los binarios de release no están firmados ni notarizados por Apple, así que macOS mostrará un aviso de Gatekeeper la primera vez. Permítelo una vez desde *Ajustes del Sistema → Privacidad y seguridad → «Abrir igualmente»*. No hace falta desactivar Gatekeeper.
 
 ### Con Go
 
@@ -94,7 +111,7 @@ go build -o mobatui .
 
 La caché se guarda en el directorio de caché del usuario (`~/.cache/mobatui` en Linux) y la configuración en `~/.config/mobatui/config.json` (configurable mediante `MOBATUI_CONFIG`). No se escriben archivos dentro del repositorio.
 
-> **Aviso sobre gestores de paquetes:** los manifiestos de **WinGet**, **Scoop** y **Homebrew** se preparan junto con las releases, pero **todavía no están publicados** en sus repositorios externos. Hasta que lo estén, instala desde GitHub Releases o con `go install`.
+> **Estado de WinGet:** los manifiestos de **`Eion21.MOBATUI`** están preparados y validados en local, pero **todavía no se han enviado** a `microsoft/winget-pkgs`. En Windows, instala mediante **Scoop** arriba o usando el `.zip` de GitHub Releases.
 
 ---
 

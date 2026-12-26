@@ -1,11 +1,12 @@
 # Distribución por gestores de paquetes
 
-Estado: **preparado y verificado en local, NO publicado.**
+Estado: **Homebrew y Scoop publicados para `v0.2.2`; WinGet preparado y NO publicado.**
 
-Este documento describe cómo se instalaría MOBA TUI mediante WinGet,
-Homebrew y Scoop, qué falta para publicarlo y qué coste de mantenimiento
-tiene. Nada de esto está activo todavía: los repositorios externos no
-existen y los manifiestos no se han enviado.
+Este documento describe la distribución de MOBA TUI mediante Homebrew,
+Scoop y WinGet, su estado actual y su coste de mantenimiento.
+`Eion21/homebrew-tap` y `Eion21/scoop-bucket` ya existen y sirven los
+manifiestos verificados de `v0.2.2`; WinGet (`Eion21.MOBATUI`) sigue
+pendiente de envío a `microsoft/winget-pkgs`.
 
 ---
 
@@ -13,14 +14,14 @@ existen y los manifiestos no se han enviado.
 
 | Gestor | Plataforma | Estado | Qué falta |
 |---|---|---|---|
-| **Homebrew** | macOS | Manifiesto generado y validado | Crear `Eion21/homebrew-tap`, primera publicación |
-| **Scoop** | Windows | Manifiesto generado y validado | Crear `Eion21/scoop-bucket`, primera publicación |
-| **WinGet** | Windows | Manifiestos generados y validados contra el esquema oficial | Fork de `winget-pkgs`, PR a Microsoft, revisión humana |
+| **Homebrew** | macOS / Linux | **Publicado (`v0.2.2`)** en [`Eion21/homebrew-tap`](https://github.com/Eion21/homebrew-tap) | Configurar `HOMEBREW_TAP_TOKEN` para automatizar `v0.2.3+` y ejecutar `verify-install.yml` en macOS |
+| **Scoop** | Windows | **Publicado (`v0.2.2`)** en [`Eion21/scoop-bucket`](https://github.com/Eion21/scoop-bucket) | Configurar `SCOOP_BUCKET_TOKEN` para automatizar `v0.2.3+` y ejecutar `verify-install.yml` en Windows |
+| **WinGet** | Windows | Manifiestos generados y validados contra el esquema oficial | Fork de `winget-pkgs`, `WINGET_TOKEN`, PR a Microsoft y revisión humana (previsto tras `v0.2.3`) |
 | **Chocolatey** | Windows | **No evaluado** | Segunda etapa, como se pidió |
 
-**Ninguno está disponible para el usuario final.** Escribir
-`winget install Eion21.MOBATUI` hoy falla: el paquete no existe en el
-catálogo de Microsoft.
+**Homebrew y Scoop ya están disponibles.** **WinGet todavía no**:
+`winget install Eion21.MOBATUI` falla hasta que el PR sea aprobado y
+fusionado en el catálogo de Microsoft.
 
 ---
 
@@ -236,17 +237,15 @@ Manifiesto generado:
 
 ---
 
-## 4. Repositorios externos necesarios
+## 4. Repositorios externos
 
-Ninguno existe todavía (comprobado: HTTP 404).
+| Repositorio | Contenido | Visibilidad | Estado |
+|---|---|---|---|
+| [`Eion21/homebrew-tap`](https://github.com/Eion21/homebrew-tap) | `Casks/mobatui.rb` | Público | **Creado y publicado (`v0.2.2`)** |
+| [`Eion21/scoop-bucket`](https://github.com/Eion21/scoop-bucket) | `bucket/mobatui.json` | Público | **Creado y publicado (`v0.2.2`)** |
+| `Eion21/winget-pkgs` (fork) | Solo para abrir el PR | Público | Pendiente (tras `v0.2.3`) |
 
-| Repositorio | Contenido | Visibilidad |
-|---|---|---|
-| `Eion21/homebrew-tap` | `Casks/mobatui.rb` | Público |
-| `Eion21/scoop-bucket` | `bucket/mobatui.json` | Público |
-| `Eion21/winget-pkgs` (fork) | Solo para abrir el PR | Público |
-
-Comandos objetivo una vez publicados:
+Comandos activos hoy (para `v0.2.2`):
 
 ```bash
 brew install --cask eion21/tap/mobatui
@@ -255,9 +254,25 @@ brew install --cask eion21/tap/mobatui
 scoop bucket add eion21 https://github.com/Eion21/scoop-bucket
 scoop install eion21/mobatui
 ```
+
+Comando objetivo cuando WinGet esté fusionado en `microsoft/winget-pkgs`:
+
 ```powershell
 winget install Eion21.MOBATUI
 ```
+
+### Configurar secretos en GitHub Actions (para `v0.2.3+`)
+
+Para que `publish-packages.yml` actualice los repositorios con un clic tras
+cada nueva release, crea *fine-grained Personal Access Tokens* en
+*GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens*
+y añádelos en *`Eion21/mobatui` → Settings → Secrets and variables → Actions*:
+
+| Secreto | Repositorio destino | Permiso mínimo |
+|---|---|---|
+| `HOMEBREW_TAP_TOKEN` | Solo `Eion21/homebrew-tap` | *Repository permissions → Contents: Read and write* |
+| `SCOOP_BUCKET_TOKEN` | Solo `Eion21/scoop-bucket` | *Repository permissions → Contents: Read and write* |
+| `WINGET_TOKEN` | Solo `Eion21/winget-pkgs` (fork, cuando se cree) | Classic PAT con alcance `public_repo` (o fine-grained cuando aplique) para sincronizar fork y abrir PR |
 
 ---
 
@@ -514,16 +529,14 @@ Es decir, la primera release que use esta configuración (v0.2.2).
 
 ---
 
-## 11. Qué NO se ha hecho
+## 11. Estado de acciones externas (actualizado)
 
-- ❌ No se creó ningún repositorio externo.
-- ❌ No se envió nada a `microsoft/winget-pkgs`.
-- ❌ No se publicó ningún manifiesto.
-- ❌ No se creó ningún tag ni release.
-- ❌ No se modificó ninguna release existente.
-- ❌ No se instaló ni reemplazó el ejecutable del sistema.
-
-Todo lo anterior requiere autorización explícita.
+- ✅ Creados los repositorios públicos [`Eion21/homebrew-tap`](https://github.com/Eion21/homebrew-tap) y [`Eion21/scoop-bucket`](https://github.com/Eion21/scoop-bucket).
+- ✅ Publicados y verificados contra la release `v0.2.2` los manifiestos `Casks/mobatui.rb` y `bucket/mobatui.json` (con `cmd/pkgcheck`, 31/31 comprobaciones antes de publicar y comparación byte a byte tras publicar).
+- ❌ No se creó fork de `microsoft/winget-pkgs` ni se envió PR de WinGet (previsto tras `v0.2.3`).
+- ❌ No se configuraron todavía los secretos PAT en GitHub Actions (`HOMEBREW_TAP_TOKEN`, `SCOOP_BUCKET_TOKEN`, `WINGET_TOKEN`).
+- ❌ No se creó ningún tag ni se modificó ninguna release existente.
+- ❌ No se ejecutó todavía la instalación real en runners macOS/Windows (`.github/workflows/verify-install.yml` quedó listo para `workflow_dispatch`).
 
 ---
 

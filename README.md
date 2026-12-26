@@ -53,7 +53,26 @@ Built in Go with [Bubble Tea](https://github.com/charmbracelet/bubbletea) and [L
 - A **Truecolor-capable terminal** (Kitty, Alacritty, WezTerm, Ghostty, Windows Terminal, iTerm2, etc.) for icons and portraits.
 - **Platforms:** Linux is the primary platform; macOS and Windows are supported in code and CI.
 
-### Prebuilt binaries (recommended)
+### Homebrew (macOS / Linux)
+
+```bash
+brew install --cask eion21/tap/mobatui
+```
+
+Upgrade later with `brew upgrade --cask mobatui`.
+
+> **macOS first run:** Release binaries are not signed or notarized by Apple, so macOS will show a Gatekeeper warning the first time you run `mobatui`. Allow it once from *System Settings → Privacy & Security → "Open Anyway"*. Disabling Gatekeeper is not required.
+
+### Scoop (Windows)
+
+```powershell
+scoop bucket add eion21 https://github.com/Eion21/scoop-bucket
+scoop install eion21/mobatui
+```
+
+Upgrade later with `scoop update mobatui`.
+
+### Prebuilt binaries
 
 Download the archive for your platform from [GitHub Releases](https://github.com/Eion21/mobatui/releases/latest):
 
@@ -71,8 +90,6 @@ tar -xzf mobatui_*_linux_amd64.tar.gz
 ```
 
 `.deb` packages are also available for Debian/Ubuntu and `.rpm` packages for Fedora/RHEL.
-
-> **macOS first run:** Release binaries are not signed or notarized by Apple, so macOS will show a Gatekeeper warning the first time you run them. Allow it once from *System Settings → Privacy & Security → "Open Anyway"*. Disabling Gatekeeper is not required.
 
 ### Via Go
 
@@ -94,7 +111,7 @@ go build -o mobatui .
 
 Cache is stored in your user cache directory (`~/.cache/mobatui` on Linux) and configuration in `~/.config/mobatui/config.json` (overridable via `MOBATUI_CONFIG`). No files are written inside the repository.
 
-> **Package manager notice:** **WinGet**, **Scoop**, and **Homebrew** manifests are prepared alongside releases, but are **not published yet** in their external repositories. Until they are live, install from GitHub Releases or with `go install`.
+> **WinGet status:** Manifests for **`Eion21.MOBATUI`** are prepared and validated locally, but have **not been submitted** to `microsoft/winget-pkgs` yet. On Windows, install via **Scoop** above or from the `.zip` in GitHub Releases.
 
 ---
 
