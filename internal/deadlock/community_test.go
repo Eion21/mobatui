@@ -91,11 +91,14 @@ func TestFetchCommunityBuildsLeaderboardAndProfile(t *testing.T) {
 					"hero_build_id": 999,
 					"author_account_id": 399289886,
 					"name": "Bruiser Abrams",
-					"description": "Punch everything",
+					"description": "Punch everything\r -Smoke",
 					"version": 12,
 					"last_updated_timestamp": 1700000000,
 					"details": {
-						"mod_categories": [{"name":"Core","description":"Buy first","mods":[{"ability_id":1001,"annotation":"Must buy","sell_priority":null}]}],
+						"mod_categories": [
+							{"name":"Core","description":"Buy\r\nfirst","mods":[{"ability_id":1001,"annotation":"Must\rbuy","sell_priority":null}]},
+							{"name":"#Citadel_HeroBuilds_LateGame","description":"","mods":[{"ability_id":1001,"annotation":"","sell_priority":null}]}
+						],
 						"ability_order": {"currency_changes":[{"ability_id":2002,"currency_type":1,"delta":-1},{"ability_id":2001,"currency_type":1,"delta":-1}]}
 					}
 				}
@@ -152,6 +155,15 @@ func TestFetchCommunityBuildsLeaderboardAndProfile(t *testing.T) {
 	}
 	if len(builds) != 1 || builds[0].Favorites != 1234 || builds[0].AuthorName != "ClockingIn160" {
 		t.Fatalf("unexpected builds: %+v", builds)
+	}
+	if strings.Contains(builds[0].Description, "\r") || builds[0].Description != "Punch everything\n -Smoke" {
+		t.Fatalf("expected CR stripped from description, got %q", builds[0].Description)
+	}
+	if strings.Contains(builds[0].Categories[0].Description, "\r") || strings.Contains(builds[0].Categories[0].Mods[0].Annotation, "\r") {
+		t.Fatalf("expected CR stripped from category/mod text: %+v", builds[0].Categories[0])
+	}
+	if len(builds[0].Categories) != 2 || builds[0].Categories[1].Name != "Late Game" {
+		t.Fatalf("expected humanized Citadel category token, got %+v", builds[0].Categories)
 	}
 	if builds[0].Categories[0].Mods[0].Name != "Close Quarters" || builds[0].Categories[0].Mods[0].Cost != 800 {
 		t.Fatalf("mod metadata missing: %+v", builds[0].Categories[0].Mods[0])
@@ -220,5 +232,28 @@ func TestFetchCommunityBuildsLeaderboardAndProfile(t *testing.T) {
 	api3 := NewAPI(c3, "testdata/deadlock").WithAPIBase(busySrv.URL)
 	if _, err := api3.FetchLeaderboard(ctx, RegionEurope, 0); !errors.Is(err, ErrAPIBusy) {
 		t.Fatalf("expected ErrAPIBusy on persistent 503, got %v", err)
+	}
+}
+
+func TestBuildCategoryNameAndSanitization(t *testing.T) {
+	cases := map[string]string{
+		"#Citadel_HeroBuilds_EarlyGame":   "Early Game",
+		"#citadel_herobuilds_midgame":     "Mid Game",
+		"#Citadel_HeroBuilds_LateGame":    "Late Game",
+		"#Citadel_HeroBuilds_Situational": "Situational",
+		"#Citadel_HeroBuilds_Luxury":      "Luxury",
+		"#Citadel_HeroBuilds_Optional":    "Optional",
+		"#Citadel_HeroBuilds_CoreItems":   "Core Items",
+		"#Citadel_Custom_BuildGroup":      "Custom Build Group",
+		"Early / Core":                    "Early / Core",
+		"  BEEF\r\n ":                     "BEEF",
+	}
+	for in, want := range cases {
+		if got := formatBuildCategoryName(in); got != want {
+			t.Errorf("formatBuildCategoryName(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := cleanCommunityText("  line1\r\nline2\rline3  "); got != "line1\nline2\nline3" {
+		t.Errorf("cleanCommunityText = %q, want line1\\nline2\\nline3", got)
 	}
 }

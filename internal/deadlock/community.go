@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/Eion21/mobatui/internal/i18n"
 )
@@ -498,8 +499,8 @@ func (a *APIClient) FetchCommunityBuilds(ctx context.Context, heroID int, search
 			BuildID:     hb.HeroBuildID,
 			HeroID:      hb.HeroID,
 			AuthorID:    hb.AuthorAccountID,
-			Name:        strings.TrimSpace(hb.Name),
-			Description: strings.TrimSpace(hb.Description),
+			Name:        cleanCommunityText(hb.Name),
+			Description: cleanCommunityText(hb.Description),
 			Version:     hb.Version,
 			LastUpdated: hb.LastUpdated,
 		}
@@ -514,15 +515,15 @@ func (a *APIClient) FetchCommunityBuilds(ctx context.Context, heroID int, search
 		}
 		for _, cat := range hb.Details.ModCategories {
 			cc := CommunityBuildCategory{
-				Name:        strings.TrimSpace(cat.Name),
-				Description: strings.TrimSpace(cat.Description),
+				Name:        formatBuildCategoryName(cat.Name),
+				Description: cleanCommunityText(cat.Description),
 				Mods:        make([]CommunityMod, 0, len(cat.Mods)),
 			}
 			for _, m := range cat.Mods {
 				id := int(m.AbilityID)
 				mod := CommunityMod{
 					ItemID:     id,
-					Annotation: strings.TrimSpace(m.Annotation),
+					Annotation: cleanCommunityText(m.Annotation),
 				}
 				if m.SellPriority != nil {
 					mod.SellPriority = *m.SellPriority
@@ -555,6 +556,54 @@ func (a *APIClient) FetchCommunityBuilds(ctx context.Context, heroID int, search
 		out = append(out, b)
 	}
 	return out, nil
+}
+
+func cleanCommunityText(s string) string {
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	s = strings.ReplaceAll(s, "\r", "\n")
+	return strings.TrimSpace(s)
+}
+
+func formatBuildCategoryName(raw string) string {
+	s := strings.TrimSpace(strings.ReplaceAll(raw, "\r", ""))
+	if s == "" {
+		return ""
+	}
+	lower := strings.ToLower(s)
+	switch lower {
+	case "#citadel_herobuilds_earlygame":
+		return "Early Game"
+	case "#citadel_herobuilds_midgame":
+		return "Mid Game"
+	case "#citadel_herobuilds_lategame":
+		return "Late Game"
+	case "#citadel_herobuilds_situational":
+		return "Situational"
+	case "#citadel_herobuilds_luxury":
+		return "Luxury"
+	case "#citadel_herobuilds_optional":
+		return "Optional"
+	}
+	var suffix string
+	switch {
+	case strings.HasPrefix(lower, "#citadel_herobuilds_"):
+		suffix = s[len("#citadel_herobuilds_"):]
+	case strings.HasPrefix(lower, "#citadel_"):
+		suffix = s[len("#citadel_"):]
+	default:
+		return s
+	}
+	suffix = strings.ReplaceAll(suffix, "_", " ")
+	runes := []rune(suffix)
+	var out strings.Builder
+	out.Grow(len(suffix) + 4)
+	for i, r := range runes {
+		if i > 0 && unicode.IsUpper(r) && unicode.IsLower(runes[i-1]) {
+			out.WriteByte(' ')
+		}
+		out.WriteRune(r)
+	}
+	return strings.TrimSpace(strings.Join(strings.Fields(out.String()), " "))
 }
 
 func (a *APIClient) heroSignatureSlotByID(heroID int) map[int]rune {

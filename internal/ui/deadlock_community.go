@@ -214,7 +214,7 @@ func (d detailView) communityBuildsView() string {
 			lines = append(lines, stValue.Render(i18n.Pick("Habilidades: ", "Skills: ")+strings.Join(parts, " > ")))
 		}
 		if sel.Description != "" {
-			desc := strings.ReplaceAll(sel.Description, "\n", " ")
+			desc := strings.Join(strings.Fields(sel.Description), " ")
 			lines = append(lines, "", stDim.Render(truncate(desc, rw*2)))
 		}
 		for _, cat := range sel.Categories {
@@ -598,7 +598,7 @@ func FormatCommunityBuildsText(heroName string, builds []deadlock.CommunityBuild
 		out.WriteString(fmt.Sprintf("\n%d. %s  (★ %s%s · v%d)\n",
 			i+1, paint(stKeyName, b.Name), nThousand(b.Favorites), author, b.Version))
 		if b.Description != "" {
-			desc := strings.ReplaceAll(b.Description, "\n", " ")
+			desc := strings.Join(strings.Fields(b.Description), " ")
 			out.WriteString("   " + paint(stDim, truncate(desc, 120)) + "\n")
 		}
 		for _, cat := range b.Categories {
