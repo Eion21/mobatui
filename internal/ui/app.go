@@ -502,6 +502,9 @@ type Loader struct {
 	// SkipArt omite la decodificación de PNG y el pre-render ASCII/half-block
 	// (usado por el modo CLI rápido, que no muestra imágenes).
 	SkipArt bool
+	// SingleBuildLoaders loads builds only for specific champion/hero targets
+	// (used by fast quick CLI and compare subcommands).
+	SingleBuildLoaders map[model.Game]func(targets []QuickTargetSpec) ([]*model.ChampionBuilds, error)
 }
 
 // loadBuilds resuelve la fuente de builds crudos de un juego.
@@ -528,6 +531,10 @@ func LoadSession(g model.Game, l Loader) (*Session, error) {
 	if err != nil {
 		return nil, err
 	}
+	return buildSessionFromRaw(g, cbs, l), nil
+}
+
+func buildSessionFromRaw(g model.Game, cbs []*model.ChampionBuilds, l Loader) *Session {
 	s := &Session{
 		Game:        g,
 		ChampionArt: map[string]champArt{},
@@ -654,7 +661,7 @@ func LoadSession(g model.Game, l Loader) (*Session, error) {
 			}
 		}
 	}
-	return s, nil
+	return s
 }
 
 // groupByChampion agrupa builds por campeón/héroe, ordena los roles en
@@ -696,7 +703,15 @@ const (
 	screenLoading
 	screenList
 	screenDetail
+	screenCompare
+	screenItemSearch
 )
+
+type detailSnapshot struct {
+	champKey string
+	roleIdx  int
+	tab      int
+}
 
 type sessionLoadedMsg struct {
 	game    model.Game
@@ -736,6 +751,9 @@ type App struct {
 	pickIdx       int
 	list          buildList
 	detail        detailView
+	compare       compareView
+	itemSearch    itemSearchView
+	detailHistory []detailSnapshot
 	session       *Session
 	sessions      map[model.Game]*Session // sesiones ya cargadas: reentrar es instantáneo
 	errMsg        string
@@ -910,17 +928,24 @@ func (a App) shortHelp() []key.Binding {
 	case screenPick:
 		return []key.Binding{pick, open, monitor, hlp, quit}
 	case screenList:
-		return []key.Binding{listNav, detail, filter, sortKey, back, hlp, quitList}
+		fav := bind([]string{"*"}, "*", "fav", "fav")
+		cmp := bind([]string{"="}, "=", "comparar", "compare")
+		itemFind := bind([]string{":"}, ":", "ítems", "items")
+		return []key.Binding{listNav, detail, filter, sortKey, fav, cmp, itemFind, back, hlp, quitList}
 	case screenDetail:
 		tabKey := tab
 		if a.detail.session != nil && a.detail.session.Game == model.GameLoL {
 			tabKey = tabLol
 		}
-		base := []key.Binding{tabKey, role, hlp, back}
+		fav := bind([]string{"f", "*"}, "f", "fav", "fav")
+		copyKey := bind([]string{"y"}, "y", "copiar", "copy")
+		exportKey := bind([]string{"e"}, "e", "exportar", "export")
+		cmp := bind([]string{"c"}, "c", "comparar", "compare")
+		base := []key.Binding{tabKey, role, fav, copyKey, exportKey, cmp, hlp, back}
 		// La tecla de misión solo tiene efecto en BOTTOM de LoL.
 		if a.detail.session != nil && a.detail.session.Game == model.GameLoL {
 			if cb := a.detail.CurrentBuild(); cb != nil && cb.Role == model.RoleBottom {
-				base = []key.Binding{tab, mission, role, hlp, back}
+				base = []key.Binding{tab, mission, role, fav, copyKey, exportKey, cmp, hlp, back}
 			}
 		}
 		if a.detail.tab == 0 {
@@ -930,6 +955,25 @@ func (a App) shortHelp() []key.Binding {
 			return append([]key.Binding{art}, base...)
 		}
 		return base
+	case screenCompare:
+		if a.compare.picking {
+			return []key.Binding{listNav, open, filter, sortKey, back, hlp}
+		}
+		return []key.Binding{
+			bind([]string{"r", "R"}, "r/R", "rol izq", "left role"),
+			bind([]string{"[", "]"}, "[/]", "rol der", "right role"),
+			bind([]string{"x"}, "x", "intercambiar", "swap"),
+			bind([]string{"c"}, "c", "cambiar", "pick"),
+			bind([]string{"y"}, "y", "copiar", "copy"),
+			back,
+		}
+	case screenItemSearch:
+		return []key.Binding{
+			listNav,
+			detail,
+			bind([]string{"tab"}, "tab", "otro ítem", "next item"),
+			back,
+		}
 	}
 	return []key.Binding{hlp, quit}
 }
@@ -940,9 +984,16 @@ func (a App) fullHelp() [][]key.Binding {
 	nav := bind([]string{"up", "down", "left", "right", "k", "j", "h", "l"}, "←↑↓→ hjkl", "tarjeta", "card")
 	listNav := bind([]string{"up", "down"}, "↑↓", "navegar", "navigate")
 	filter := bind([]string{"/"}, i18n.Pick("escribe", "type"), "filtrar", "filter")
+	roleFilt := bind([]string{"0", "1", "2", "3", "4", "5", "[", "]"}, "0-5/[]", "rol (lista)", "role filter")
+	fav := bind([]string{"*", "f"}, "*/f", "favorito", "favorite")
+	favOnly := bind([]string{"ctrl+f"}, "ctrl+f", "solo fav", "favs only")
 	tab := bind([]string{"tab", "1", "2", "3", "4"}, "tab/1-4", "pestaña", "tab")
 	role := bind([]string{"r", "R", "[", "]"}, "r/R", "rol", "role")
 	art := bind([]string{"a"}, "a", "retrato", "portrait")
+	copyKey := bind([]string{"y"}, "y", "copiar", "copy")
+	exportKey := bind([]string{"e"}, "e", "exportar", "export")
+	cmp := bind([]string{"c", "="}, "c/=", "comparar", "compare")
+	itemFind := bind([]string{":", "w"}, ":/w", "buscar ítem", "item lookup")
 	pick := bind([]string{"left", "right", "up", "down"}, "←→", "elegir", "select")
 	gameKey := bind([]string{"g"}, "g", "juego", "game")
 	reload := bind([]string{"r"}, "r", "recargar", "reload")
@@ -951,8 +1002,9 @@ func (a App) fullHelp() [][]key.Binding {
 	back := bind([]string{"esc"}, "esc", "volver", "back")
 	quit := bind([]string{"q", "ctrl+c"}, "q", "salir", "quit")
 	return [][]key.Binding{
-		{nav, detail, listNav, filter},
-		{tab, role, art, pick},
+		{nav, detail, listNav, filter, roleFilt},
+		{tab, role, art, fav, favOnly, pick},
+		{copyKey, exportKey, cmp, itemFind},
 		{gameKey, reload, monitor, hlp, back, quit},
 	}
 }
@@ -1071,11 +1123,78 @@ func (a *App) resizeList() {
 	a.list.Resize(listW, a.height)
 }
 
+func (a App) findChampByID(heroID int) *ChampEntry {
+	if a.session == nil || heroID <= 0 {
+		return nil
+	}
+	for _, c := range a.session.Champions {
+		for _, b := range c.ByRole {
+			if b != nil && b.ChampionID == heroID {
+				return c
+			}
+		}
+		if info, ok := a.session.Names.Heroes[c.Key]; ok && info.ID == heroID {
+			return c
+		}
+	}
+	return nil
+}
+
+func (a App) findChampByKey(key string) *ChampEntry {
+	if a.session == nil || key == "" {
+		return nil
+	}
+	for _, c := range a.session.Champions {
+		if c.Key == key {
+			return c
+		}
+	}
+	return nil
+}
+
+func (a *App) openDetailEntry(champ *ChampEntry, roleIdx, tab int, pushHistory bool) {
+	if champ == nil || a.session == nil {
+		return
+	}
+	if pushHistory && a.detail.champ != nil {
+		a.detailHistory = append(a.detailHistory, detailSnapshot{
+			champKey: a.detail.champ.Key,
+			roleIdx:  a.detail.roleIdx,
+			tab:      a.detail.tab,
+		})
+	}
+	a.detail = newDetailView(champ, a.session)
+	a.detail.width = a.width
+	a.detail.height = a.height
+	a.detail.favorite = a.cfg.IsFavorite(string(a.session.Game), champ.Key)
+	if a.cfg.ArtMode >= 0 && a.cfg.ArtMode < 3 {
+		a.detail.artMode = a.cfg.ArtMode
+	}
+	if roleIdx >= 0 && roleIdx < len(champ.Roles) {
+		a.detail.roleIdx = roleIdx
+	}
+	if tab >= 0 && tab < len(a.detail.tabs()) {
+		a.detail.tab = tab
+	}
+	a.detail.clampSel()
+	a.detail.sync()
+	a.screen = screenDetail
+	a.cfg.LastChampion = champ.Key
+	if cb := a.detail.CurrentBuild(); cb != nil {
+		a.cfg.LastRole = cb.Role.String()
+	}
+	a.cfg.LastTab = a.detail.tab
+	a.cfg.SeenHint = true
+	a.cfg.Save()
+}
+
 func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch m := msg.(type) {
 	case tea.WindowSizeMsg:
 		a.width, a.height = m.Width, m.Height
 		a.resizeList()
+		a.compare.resize(m.Width, m.Height)
+		a.itemSearch.width, a.itemSearch.height = m.Width, m.Height
 		a.detail.width = m.Width
 		a.detail.height = m.Height
 		// Cabecera de la app (1) + cabecera del detalle (variable con
@@ -1297,6 +1416,27 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return a, nil
 
+	case openChampionByIDMsg:
+		champ := a.findChampByID(m.HeroID)
+		if champ == nil {
+			return a, toastCmd(i18n.Pickf(
+				"Sin build disponible para %s",
+				"No build available for %s",
+				m.Name,
+			))
+		}
+		a.openDetailEntry(champ, champ.MainRoleIdx(), 0, true)
+		return a, tea.Batch(runsCmdFor(a), hybridCmdFor(a), a.detail.artCmd(),
+			toastCmd(i18n.Pick("Abierto: ", "Opened: ")+champ.Name))
+
+	case openItemSearchMsg:
+		if a.session == nil {
+			return a, nil
+		}
+		a.itemSearch = newItemSearchByID(a.session, m.ItemID, a.screen, a.width, a.height)
+		a.screen = screenItemSearch
+		return a, nil
+
 	case tea.KeyMsg:
 		// El overlay de ayuda se cierra con cualquier tecla.
 		if a.showHelp {
@@ -1324,7 +1464,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// validado) y lo descarta. Es una tecla libre fuera de la
 			// lista de búsqueda; "esc" se reserva para navegar/volver y
 			// "u" ya pliega mejoras en Deadlock.
-			if a.update != nil && a.screen != screenList {
+			if a.update != nil && a.screen != screenList && a.screen != screenItemSearch && !(a.screen == screenCompare && a.compare.picking) {
 				url := a.update.URL
 				a.update = nil
 				if url != "" {
@@ -1338,7 +1478,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "V":
 			// Mayúscula: descarta sin abrir nada (útil cuando el
 			// navegador no está disponible).
-			if a.update != nil && a.screen != screenList {
+			if a.update != nil && a.screen != screenList && a.screen != screenItemSearch && !(a.screen == screenCompare && a.compare.picking) {
 				a.update = nil
 				return a, toastCmd(i18n.Pick("Aviso descartado", "Notice dismissed"))
 			}
@@ -1369,6 +1509,7 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.session = m.session
 		a.sessions[m.game] = m.session
 		a.list.LoadSession(m.session, a.cfg.SortMode)
+		a.list.SetFavorites(a.cfg.FavoritesFor(string(m.game)))
 		a.resizeList()
 		if string(m.game) == a.cfg.LastGame {
 			a.list.SelectChampion(a.cfg.LastChampion)
@@ -1383,9 +1524,11 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				champ, matches := FindChampion(m.session, targetChamp)
 				if champ != nil {
 					a.list.SelectChampion(champ.Key)
+					a.detailHistory = nil
 					a.detail = newDetailView(champ, m.session)
 					a.detail.width = a.width
 					a.detail.height = a.height
+					a.detail.favorite = a.cfg.IsFavorite(string(m.game), champ.Key)
 					a.detail.applyCfg(a.cfg)
 					var toast tea.Cmd
 					if targetRole != "" {
@@ -1461,19 +1604,106 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.spinner, cmd = a.spinner.Update(msg)
 	case screenList:
 		if km, ok := msg.(tea.KeyMsg); ok {
-			switch km.String() {
+			k := km.String()
+			if !a.list.FilterActive() {
+				switch k {
+				case "[":
+					if a.session != nil && a.session.Game == model.GameLoL {
+						r := a.list.CycleRoleFilter(-1)
+						label := i18n.Pick("Todos", "All")
+						if r != "" {
+							label = roleShort(r)
+						}
+						return a, toastCmd(i18n.Pick("Rol: ", "Role: ") + label)
+					}
+				case "]":
+					if a.session != nil && a.session.Game == model.GameLoL {
+						r := a.list.CycleRoleFilter(1)
+						label := i18n.Pick("Todos", "All")
+						if r != "" {
+							label = roleShort(r)
+						}
+						return a, toastCmd(i18n.Pick("Rol: ", "Role: ") + label)
+					}
+				case "0":
+					if a.session != nil && a.session.Game == model.GameLoL {
+						a.list.SetRoleFilter("")
+						return a, toastCmd(i18n.Pick("Rol: Todos", "Role: All"))
+					}
+				case "1", "2", "3", "4", "5":
+					if a.session != nil && a.session.Game == model.GameLoL {
+						r := model.AllRoles[int(k[0]-'1')]
+						a.list.SetRoleFilter(r)
+						return a, toastCmd(i18n.Pick("Rol: ", "Role: ") + roleShort(r))
+					}
+				case "*":
+					if e := a.list.SelectedChampion(); e != nil && a.session != nil {
+						added := a.cfg.ToggleFavorite(string(a.session.Game), e.Key)
+						a.cfg.Save()
+						a.list.SetFavorites(a.cfg.FavoritesFor(string(a.session.Game)))
+						if added {
+							return a, toastCmd(i18n.Pickf("★ %s añadido a favoritos", "★ %s added to favorites", e.Name))
+						}
+						return a, toastCmd(i18n.Pickf("%s quitado de favoritos", "%s removed from favorites", e.Name))
+					}
+				case "ctrl+f":
+					if a.list.ToggleFavOnly() {
+						return a, toastCmd(i18n.Pick("Solo favoritos", "Favorites only"))
+					}
+					return a, toastCmd(i18n.Pick("Todos", "All"))
+				case "=":
+					if e := a.list.SelectedChampion(); e != nil && a.session != nil {
+						roleIdx := e.MainRoleIdx()
+						if rf := a.list.RoleFilter(); rf != "" {
+							for i, r := range e.Roles {
+								if r == rf {
+									roleIdx = i
+									break
+								}
+							}
+						}
+						a.compare = newCompareView(a.session, e, roleIdx, screenList, a.width, a.height)
+						a.screen = screenCompare
+						return a, nil
+					}
+				case ":":
+					if a.session != nil {
+						a.itemSearch = newItemSearchInteractive(a.session, screenList, a.width, a.height)
+						a.screen = screenItemSearch
+						return a, nil
+					}
+				case "tab":
+					mode := a.list.CycleSort()
+					a.cfg.SortMode = a.list.sortMode
+					a.cfg.Save()
+					return a, toastCmd(i18n.Pick("Orden: ", "Sort: ") + mode)
+				}
+			}
+			switch k {
 			case "enter":
 				// Con el filtro en uso, enter abre el campeón filtrado
 				// (escribir refina sin pulsar nada más).
 				if e := a.list.SelectedChampion(); e != nil {
+					a.detailHistory = nil
 					a.detail = newDetailView(e, a.session)
 					a.detail.width = a.width
 					a.detail.height = a.height
+					a.detail.favorite = a.cfg.IsFavorite(string(a.session.Game), e.Key)
 					a.detail.applyCfg(a.cfg)
+					if rf := a.list.RoleFilter(); rf != "" {
+						for i, r := range e.Roles {
+							if r == rf {
+								a.detail.roleIdx = i
+								break
+							}
+						}
+					}
 					a.detail.sync()
 					a.screen = screenDetail
 					a.cfg.LastChampion = e.Key
-					a.cfg.LastRole = a.detail.CurrentBuild().Role.String()
+					if cb := a.detail.CurrentBuild(); cb != nil {
+						a.cfg.LastRole = cb.Role.String()
+					}
 					a.cfg.LastTab = a.detail.tab
 					a.cfg.SeenHint = true
 					a.cfg.Save()
@@ -1489,35 +1719,100 @@ func (a App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				a.screen = screenPick
 				a.session = nil
 				return a, nil
-			case "tab":
-				if a.list.FilterActive() {
-					break // escribiendo: tab no reordena
-				}
-				mode := a.list.CycleSort()
-				a.cfg.SortMode = a.list.sortMode
-				a.cfg.Save()
-				return a, toastCmd(i18n.Pick("Orden: ", "Sort: ") + mode)
 			}
 		}
 		a.list, cmd = a.list.Update(msg)
 	case screenDetail:
-		if km, ok := msg.(tea.KeyMsg); ok && km.String() == "esc" {
-			// Esc sube un nivel: primero cierra el popup del ítem.
-			if a.detail.popupOpen() {
-				a.detail, cmd = a.detail.Update(msg)
-				return a, cmd
+		if km, ok := msg.(tea.KeyMsg); ok {
+			k := km.String()
+			if k == "esc" {
+				// Esc sube un nivel: primero cierra el popup del ítem.
+				if a.detail.popupOpen() {
+					a.detail, cmd = a.detail.Update(msg)
+					return a, cmd
+				}
+				if len(a.detailHistory) > 0 {
+					last := a.detailHistory[len(a.detailHistory)-1]
+					a.detailHistory = a.detailHistory[:len(a.detailHistory)-1]
+					if prev := a.findChampByKey(last.champKey); prev != nil {
+						a.openDetailEntry(prev, last.roleIdx, last.tab, false)
+						return a, a.detail.artCmd()
+					}
+				}
+				a.screen = screenList
+				return a, nil
 			}
-			a.screen = screenList
-			return a, nil
+			if !a.detail.popupOpen() && a.session != nil && a.detail.champ != nil {
+				switch k {
+				case "f", "*":
+					added := a.cfg.ToggleFavorite(string(a.session.Game), a.detail.champ.Key)
+					a.cfg.Save()
+					a.detail.favorite = added
+					a.list.SetFavorites(a.cfg.FavoritesFor(string(a.session.Game)))
+					if added {
+						return a, toastCmd(i18n.Pickf("★ %s añadido a favoritos", "★ %s added to favorites", a.detail.champ.Name))
+					}
+					return a, toastCmd(i18n.Pickf("%s quitado de favoritos", "%s removed from favorites", a.detail.champ.Name))
+				case "y":
+					if cb := a.detail.CurrentBuild(); cb != nil {
+						md := FormatQuickBuildMarkdown(a.session, a.detail.champ, cb)
+						if _, err := copyToClipboard(md); err != nil {
+							return a, toastCmd(err.Error())
+						}
+						return a, toastCmd(i18n.Pick("Build copiada al portapapeles", "Build copied to clipboard"))
+					}
+				case "e":
+					if cb := a.detail.CurrentBuild(); cb != nil {
+						name, err := exportDetailBuild(a.session, a.detail.champ, cb, ".")
+						if err != nil {
+							return a, toastCmd(err.Error())
+						}
+						return a, toastCmd(i18n.Pick("Exportado: ", "Exported: ") + name)
+					}
+				case "c":
+					a.compare = newCompareView(a.session, a.detail.champ, a.detail.roleIdx, screenDetail, a.width, a.height)
+					a.screen = screenCompare
+					return a, nil
+				}
+			}
 		}
 		before := a.detail
 		a.detail, cmd = a.detail.Update(msg)
 		if a.detail.roleIdx != before.roleIdx || a.detail.tab != before.tab || a.detail.artMode != before.artMode {
 			a.cfg.LastChampion = a.detail.champ.Key
-			a.cfg.LastRole = a.detail.CurrentBuild().Role.String()
+			if cb := a.detail.CurrentBuild(); cb != nil {
+				a.cfg.LastRole = cb.Role.String()
+			}
 			a.cfg.LastTab = a.detail.tab
 			a.cfg.ArtMode = a.detail.artMode
 			a.cfg.Save()
+		}
+	case screenCompare:
+		var back bool
+		a.compare, cmd, back = a.compare.Update(msg)
+		if back {
+			a.screen = a.compare.returnTo
+		}
+	case screenItemSearch:
+		var picked *ItemBuilderEntry
+		var back bool
+		a.itemSearch, picked, back = a.itemSearch.Update(msg)
+		if back {
+			a.screen = a.itemSearch.returnTo
+			return a, nil
+		}
+		if picked != nil {
+			if champ := a.findChampByKey(picked.ChampionKey); champ != nil {
+				roleIdx := champ.MainRoleIdx()
+				for i, r := range champ.Roles {
+					if r.String() == picked.Role {
+						roleIdx = i
+						break
+					}
+				}
+				a.openDetailEntry(champ, roleIdx, 0, a.itemSearch.returnTo == screenDetail)
+				return a, tea.Batch(runsCmdFor(a), hybridCmdFor(a), a.detail.artCmd())
+			}
 		}
 	}
 	return a, cmd
@@ -1608,6 +1903,7 @@ func (a App) updatePick(msg tea.Msg) (App, tea.Cmd) {
 		if s, ok := a.sessions[g]; ok {
 			a.session = s
 			a.list.LoadSession(s, a.cfg.SortMode)
+			a.list.SetFavorites(a.cfg.FavoritesFor(string(g)))
 			a.resizeList()
 			a.status = statusLine(s)
 			a.screen = screenList
@@ -1659,6 +1955,10 @@ func (a App) View() string {
 		v = a.header() + a.listMeta() + "\n" + a.listScreenView() + "\n" + a.hintLine() + a.footer()
 	case screenDetail:
 		v = a.header() + "\n" + a.detail.View() + "\n" + a.footer()
+	case screenCompare:
+		v = a.header() + "\n" + a.compare.View() + "\n" + a.footer()
+	case screenItemSearch:
+		v = a.header() + "\n" + a.itemSearch.View() + "\n" + a.footer()
 	}
 	return a.clip(v)
 }
@@ -1753,6 +2053,25 @@ func (a App) listMeta() string {
 	meta := stDim.Render(i18n.Pickf("   %d de %d · Orden: ", "   %d of %d · Sort: ", vis, total)) +
 		stValue.Render(sortModeLabel(a.list.sortMode)) +
 		stDim.Render(" (tab)")
+	if a.session != nil && a.session.Game == model.GameLoL {
+		rf := a.list.RoleFilter()
+		var pills []string
+		addPill := func(label string, active bool) {
+			if active {
+				pills = append(pills, lipgloss.NewStyle().Foreground(colGoldLight).Bold(true).Render(label))
+			} else {
+				pills = append(pills, stDim.Render(label))
+			}
+		}
+		addPill(i18n.Pick("TODOS", "ALL"), rf == "")
+		for _, r := range model.AllRoles {
+			addPill(roleShort(r), rf == r)
+		}
+		meta += stDim.Render("  │  ") + strings.Join(pills, " ") + stDim.Render(" (0-5/[])")
+	}
+	if a.list.FavOnly() {
+		meta += stValue.Render(" · ★")
+	}
 	return meta
 }
 

@@ -46,10 +46,12 @@ type detailView struct {
 	// derivado de su contenido. Lo comparten el render y la precarga.
 	runesMinW   int
 	runesMinKey string
-	vp          viewport.Model // contenido scrolleable
+	vp           viewport.Model // contenido scrolleable
 	// scrollAnchor es la tarjeta cuyo scroll ya se fijó: evita que el
 	// auto-scroll pisotee la rueda del ratón entre frames.
 	scrollAnchor int
+	favorite     bool
+	matchupIdx   int
 }
 
 func newDetailView(c *ChampEntry, s *Session) detailView {
@@ -231,6 +233,14 @@ func (d detailView) Update(msg tea.Msg) (detailView, tea.Cmd) {
 		switch km.String() {
 		case "esc", "enter":
 			d.showItem = false
+		case "w":
+			cards := d.cardList()
+			if d.itemIdx >= 0 && d.itemIdx < len(cards) {
+				id := cards[d.itemIdx].item.ID
+				d.showItem = false
+				return d, func() tea.Msg { return openItemSearchMsg{ItemID: id} }
+			}
+			d.showItem = false
 		case "left", "h":
 			if d.itemIdx > 0 {
 				d.itemIdx--
@@ -254,10 +264,12 @@ func (d detailView) Update(msg tea.Msg) (detailView, tea.Cmd) {
 	switch km.String() {
 	case "r", "]":
 		d.roleIdx = (d.roleIdx + 1) % nRoles
+		d.matchupIdx = 0
 		d.clampSel()
 		d.vp.GotoTop()
 	case "R", "[":
 		d.roleIdx = (d.roleIdx - 1 + nRoles) % nRoles
+		d.matchupIdx = 0
 		d.clampSel()
 		d.vp.GotoTop()
 	case "tab":
@@ -310,25 +322,41 @@ func (d detailView) Update(msg tea.Msg) (detailView, tea.Cmd) {
 			return d, toastCmd(i18n.Pick("Mejoras: ", "Upgrades: ") + estado)
 		}
 	case "left", "h":
-		if d.itemIdx > 0 {
+		if d.isMatchupsTab() {
+			d.moveMatchup(-1, 0)
+		} else if d.itemIdx > 0 {
 			d.itemIdx--
 		}
 	case "right", "l":
-		if d.itemIdx < nCards-1 {
+		if d.isMatchupsTab() {
+			d.moveMatchup(1, 0)
+		} else if d.itemIdx < nCards-1 {
 			d.itemIdx++
 		}
 	case "up", "k":
-		if d.itemIdx -= d.cardsPerRow(); d.itemIdx < 0 {
+		if d.isMatchupsTab() {
+			d.moveMatchup(0, -1)
+		} else if d.itemIdx -= d.cardsPerRow(); d.itemIdx < 0 {
 			d.itemIdx = 0
 		}
 	case "down", "j":
-		if d.itemIdx += d.cardsPerRow(); d.itemIdx > nCards-1 {
+		if d.isMatchupsTab() {
+			d.moveMatchup(0, 1)
+		} else if d.itemIdx += d.cardsPerRow(); d.itemIdx > nCards-1 {
 			d.itemIdx = nCards - 1
 		}
 	case "enter":
-		// Popup de detalle en Ítems y también en Ruta y Alt., que
-		// reutilizan el MISMO popup y la misma selección.
-		if (d.tab == 0 || d.tab == 1 || d.tab == 2) && nCards > 0 {
+		if d.isMatchupsTab() {
+			if ref, ok := d.selectedMatchup(); ok {
+				name := d.session.Names.HeroNameByID[ref.HeroID]
+				if name == "" {
+					name = fmt.Sprintf("#%d", ref.HeroID)
+				}
+				return d, func() tea.Msg { return openChampionByIDMsg{HeroID: ref.HeroID, Name: name} }
+			}
+		} else if (d.tab == 0 || d.tab == 1 || d.tab == 2) && nCards > 0 {
+			// Popup de detalle en Ítems y también en Ruta y Alt., que
+			// reutilizan el MISMO popup y la misma selección.
 			d.showItem = true
 		}
 	case "esc":
@@ -1010,11 +1038,19 @@ func (d detailView) scrolled() bool {
 	return d.tab == 0 && d.vp.YOffset > 0
 }
 
+// titleText returns the champion/hero display name prefixed with a star when favorited.
+func (d detailView) titleText() string {
+	if d.favorite {
+		return "★ " + d.champ.Name
+	}
+	return d.champ.Name
+}
+
 // compactHeader es la cabecera de una línea para terminales muy bajas:
 // nombre y, si cabe, el parche de DATOS. Sin retrato ni tendencia.
 func (d detailView) compactHeader() string {
 	b := d.CurrentBuild()
-	name := stTitle.Render(d.champ.Name)
+	name := stTitle.Render(d.titleText())
 	if b == nil {
 		return name
 	}
@@ -1036,7 +1072,7 @@ func keepPanelBG(s string) string {
 func (d detailView) headerView() string {
 	b := d.CurrentBuild()
 	name := lipgloss.JoinHorizontal(lipgloss.Bottom,
-		stTitle.Render(d.champ.Name), "  ", d.rolesBadges())
+		stTitle.Render(d.titleText()), "  ", d.rolesBadges())
 	var metrics string
 	if b == nil {
 		// Campeón sin rol canónico: cabecera sin métricas en vez de
@@ -2349,23 +2385,26 @@ func stalePrefix(st RouteStep) string {
 // minMatchupGames filtra cruces sin muestra significativa.
 const minMatchupGames = 200
 
-// matchupsView: contra quién rinde peor y mejor (WR del enfrentamiento)
-// y con quién sinergia, en tres columnas como U.GG.
-func (d detailView) matchupsView() string {
-	b := d.CurrentBuild()
-	if len(b.Matchups) == 0 && len(b.Synergies) == 0 {
-		if d.session.Game == model.GameDeadlock {
-			return stDim.Render(i18n.Pick(
-				"la fuente no publica enfrentamientos para este héroe",
-				"source does not publish matchups for this hero",
-			))
-		}
-		return stDim.Render(i18n.Pick(
-			"la fuente no publica enfrentamientos por campeón en este rol",
-			"source does not publish matchups for this champion in this role",
-		))
+// openChampionByIDMsg requests jumping to an opponent/ally build from Matchups.
+type openChampionByIDMsg struct {
+	HeroID int
+	Name   string
+}
+
+func (d detailView) isMatchupsTab() bool {
+	tabs := d.tabs()
+	if d.tab < 0 || d.tab >= len(tabs) {
+		return false
 	}
-	nameOf := d.session.Names.HeroNameByID
+	return tabs[d.tab] == "Matchups" || tabs[d.tab] == "Match."
+}
+
+func (d detailView) matchupColumns() [3][]model.HeroRef {
+	var cols [3][]model.HeroRef
+	b := d.CurrentBuild()
+	if b == nil {
+		return cols
+	}
 	usable := func(refs []model.HeroRef) []model.HeroRef {
 		var out []model.HeroRef
 		for _, r := range refs {
@@ -2393,29 +2432,144 @@ func (d detailView) matchupsView() string {
 		a, b := synRef[i], synRef[j]
 		return clean.WilsonLower(a.Wins, a.Games) > clean.WilsonLower(b.Wins, b.Games)
 	})
+	cols[0] = worstRef[:min(5, len(worstRef))]
+	cols[1] = bestRef[:min(5, len(bestRef))]
+	cols[2] = synRef[:min(5, len(synRef))]
+	return cols
+}
 
-	list := func(title string, refs []model.HeroRef) string {
+func (d detailView) matchupCoords(cols [3][]model.HeroRef) (col, row int, flat []model.HeroRef) {
+	var cList, rList []int
+	for c := 0; c < 3; c++ {
+		for r, ref := range cols[c] {
+			flat = append(flat, ref)
+			cList = append(cList, c)
+			rList = append(rList, r)
+		}
+	}
+	if len(flat) == 0 {
+		return -1, -1, nil
+	}
+	idx := d.matchupIdx
+	if idx < 0 {
+		idx = 0
+	}
+	if idx >= len(flat) {
+		idx = len(flat) - 1
+	}
+	return cList[idx], rList[idx], flat
+}
+
+func (d detailView) selectedMatchup() (model.HeroRef, bool) {
+	cols := d.matchupColumns()
+	c, _, flat := d.matchupCoords(cols)
+	if c < 0 || len(flat) == 0 {
+		return model.HeroRef{}, false
+	}
+	idx := max(0, min(len(flat)-1, d.matchupIdx))
+	return flat[idx], true
+}
+
+func (d *detailView) moveMatchup(dx, dy int) {
+	cols := d.matchupColumns()
+	curCol, curRow, flat := d.matchupCoords(cols)
+	if curCol < 0 || len(flat) == 0 {
+		d.matchupIdx = 0
+		return
+	}
+	flatIdx := func(c, r int) int {
+		n := 0
+		for cc := 0; cc < c; cc++ {
+			n += len(cols[cc])
+		}
+		return n + r
+	}
+	if dy != 0 {
+		next := d.matchupIdx + dy
+		if next < 0 {
+			next = 0
+		}
+		if next >= len(flat) {
+			next = len(flat) - 1
+		}
+		d.matchupIdx = next
+		return
+	}
+	if dx != 0 {
+		for step := 1; step <= 2; step++ {
+			nc := curCol + dx*step
+			if nc < 0 || nc > 2 {
+				continue
+			}
+			if len(cols[nc]) == 0 {
+				continue
+			}
+			nr := min(curRow, len(cols[nc])-1)
+			d.matchupIdx = flatIdx(nc, nr)
+			return
+		}
+	}
+}
+
+// matchupsView: contra quién rinde peor y mejor (WR del enfrentamiento)
+// y con quién sinergia, en tres columnas como U.GG.
+func (d detailView) matchupsView() string {
+	b := d.CurrentBuild()
+	if len(b.Matchups) == 0 && len(b.Synergies) == 0 {
+		if d.session.Game == model.GameDeadlock {
+			return stDim.Render(i18n.Pick(
+				"la fuente no publica enfrentamientos para este héroe",
+				"source does not publish matchups for this hero",
+			))
+		}
+		return stDim.Render(i18n.Pick(
+			"la fuente no publica enfrentamientos por campeón en este rol",
+			"source does not publish matchups for this champion in this role",
+		))
+	}
+	nameOf := d.session.Names.HeroNameByID
+	cols := d.matchupColumns()
+	selCol, selRow, flat := d.matchupCoords(cols)
+
+	list := func(colIdx int, title string, refs []model.HeroRef) string {
 		var lines []string
 		lines = append(lines, stSection.Render("◆ "+title))
 		if len(refs) == 0 {
 			lines = append(lines, stDim.Render(i18n.Pick("sin muestra", "no sample")))
 		}
-		for _, r := range refs[:min(5, len(refs))] {
+		for rowIdx, r := range refs {
 			name := nameOf[r.HeroID]
 			if name == "" {
 				name = i18n.Pickf("Héroe %d", "Hero %d", r.HeroID)
 			}
-			lines = append(lines, fmt.Sprintf("• %-14s %s %s",
-				truncate(name, 14),
+			prefix := "• "
+			nameText := truncate(name, 14)
+			if colIdx == selCol && rowIdx == selRow {
+				prefix = lipgloss.NewStyle().Foreground(colGoldLight).Bold(true).Render("▸ ")
+				nameText = lipgloss.NewStyle().Foreground(colGoldLight).Bold(true).Render(fmt.Sprintf("%-14s", nameText))
+			} else {
+				nameText = fmt.Sprintf("%-14s", nameText)
+			}
+			lines = append(lines, fmt.Sprintf("%s%s %s %s",
+				prefix,
+				nameText,
 				wrStyle(r.WinRate(), r.Games).Render(pct(r.WinRate())),
 				stDim.Render(nThousand(r.Games))))
 		}
 		return stPanel.Render(lipgloss.JoinVertical(lipgloss.Left, lines...))
 	}
-	return lipgloss.JoinHorizontal(lipgloss.Top,
-		list(i18n.Pick("DIFÍCILES", "TOUGH"), worstRef), " ",
-		list(i18n.Pick("FÁCILES", "FAVORABLE"), bestRef), " ",
-		list(i18n.Pick("SINERGIAS", "SYNERGIES"), synRef))
+	grid := lipgloss.JoinHorizontal(lipgloss.Top,
+		list(0, i18n.Pick("DIFÍCILES", "TOUGH"), cols[0]), " ",
+		list(1, i18n.Pick("FÁCILES", "FAVORABLE"), cols[1]), " ",
+		list(2, i18n.Pick("SINERGIAS", "SYNERGIES"), cols[2]))
+	if len(flat) == 0 {
+		return grid
+	}
+	hint := stDim.Render(i18n.Pick(
+		"  ←↑↓→ elegir · enter abrir build del rival/aliado · esc volver al anterior",
+		"  ←↑↓→ select · enter open opponent/ally build · esc return to previous",
+	))
+	return lipgloss.JoinVertical(lipgloss.Left, grid, "", hint)
 }
 
 // ─── pestaña runas ─────────────────────────────────────────────────
@@ -2964,7 +3118,7 @@ func (d detailView) itemPopup() string {
 			}, lines[6:]...)...)
 		}
 	}
-	lines = append(lines, "", stDim.Render(i18n.Pick("esc cierra", "esc to close")))
+	lines = append(lines, "", stDim.Render(i18n.Pick("w quién lo usa · esc cierra", "w who builds it · esc to close")))
 	boxW := min(56, max(30, d.width-6))
 	box := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).BorderForeground(colBorder).
