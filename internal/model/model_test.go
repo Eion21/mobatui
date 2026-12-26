@@ -1,6 +1,10 @@
 package model
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/Eion21/mobatui/internal/i18n"
+)
 
 func TestValidateSequenceLoL(t *testing.T) {
 	rules := GameLoL.SkillRules()
@@ -160,5 +164,32 @@ func TestTopeDePuntosSigueVigente(t *testing.T) {
 	}
 	if err := ValidateSequence("QQQQQQUWEEEREWW", rules); err == nil {
 		t.Error("seis puntos de Q deben rechazarse")
+	}
+}
+
+func TestTreeNameI18n(t *testing.T) {
+	t.Cleanup(func() { i18n.Set(i18n.ES) })
+
+	i18n.Set(i18n.ES)
+	if got := TreeName(TreePrecision); got != "Precisión" {
+		t.Errorf("ES TreeName = %q", got)
+	}
+	if got := TreeName(9999); got != "Árbol 9999" {
+		t.Errorf("ES fallback TreeName = %q", got)
+	}
+
+	i18n.Set(i18n.EN)
+	cases := map[int]string{
+		TreePrecision:   "Precision",
+		TreeDomination:  "Domination",
+		TreeSorcery:     "Sorcery",
+		TreeInspiration: "Inspiration",
+		TreeResolve:     "Resolve",
+		9999:            "Tree 9999",
+	}
+	for id, want := range cases {
+		if got := TreeName(id); got != want {
+			t.Errorf("EN TreeName(%d) = %q, want %q", id, got, want)
+		}
 	}
 }

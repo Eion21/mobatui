@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/Eion21/mobatui/internal/clean"
+	"github.com/Eion21/mobatui/internal/i18n"
 	"github.com/Eion21/mobatui/internal/model"
 )
 
@@ -29,7 +30,7 @@ func (i champItem) Description() string {
 	b := i.champ.Build(i.champ.MainRoleIdx())
 	if b == nil {
 		// Campeón sin rol canónico: no hay build que describir.
-		return stDim.Render("sin datos")
+		return stDim.Render(i18n.Pick("sin datos", "no data"))
 	}
 	top := "—"
 	if len(b.CoreItems) > 0 {
@@ -37,7 +38,7 @@ func (i champItem) Description() string {
 	}
 	// Juegos sin roles (Deadlock): solo WR y partidas.
 	if len(i.champ.Roles) == 1 && i.champ.Roles[0] == model.RoleAll {
-		return fmt.Sprintf("WR %s · %s partidas · top: %s",
+		return i18n.Pickf("WR %s · %s partidas · top: %s", "WR %s · %s games · top: %s",
 			winRateStyle(b.WinRate).Render(pct(b.WinRate)),
 			stDim.Render(nThousand(b.Total.Games)),
 			top)
@@ -88,14 +89,26 @@ type buildList struct {
 // SortModes son los órdenes disponibles, en ciclo con `tab`.
 var SortModes = []string{"WR ▼", "Partidas ▼", "Nombre"}
 
+// sortModeLabel devuelve la etiqueta localizada del modo de ordenación.
+func sortModeLabel(mode int) string {
+	switch mode {
+	case 1:
+		return i18n.Pick("Partidas ▼", "Games ▼")
+	case 2:
+		return i18n.Pick("Nombre", "Name")
+	default:
+		return "WR ▼"
+	}
+}
+
 func newBuildList() buildList {
 	l := list.New([]list.Item{}, newListDelegate(), 60, 12)
-	l.Title = "Campeones"
+	l.Title = i18n.Pick("Campeones", "Champions")
 	l.SetShowStatusBar(false)
 	l.SetShowHelp(false)
 	l.Styles.Title = stSection
 	l.Styles.TitleBar = lipgloss.NewStyle().Padding(0, 0, 0, 1)
-	l.FilterInput.Prompt = stValue.Render("filtrar: ")
+	l.FilterInput.Prompt = stValue.Render(i18n.Pick("filtrar: ", "filter: "))
 	// El filtro lo lleva buildList (escribir = filtrar): la tecla `/`
 	// de bubbles abriría un segundo modo de filtrado que pelea con él.
 	l.KeyMap.Filter.SetEnabled(false)
@@ -178,10 +191,11 @@ func (bl *buildList) LoadSession(s *Session, sortMode int) {
 	bl.sortMode = sortMode
 	bl.filterBuf = ""
 	bl.Model.ResetFilter()
-	bl.Title = "Campeones"
+	bl.Title = i18n.Pick("Campeones", "Champions")
 	if s.Game == model.GameDeadlock {
-		bl.Title = "Héroes"
+		bl.Title = i18n.Pick("Héroes", "Heroes")
 	}
+	bl.FilterInput.Prompt = stValue.Render(i18n.Pick("filtrar: ", "filter: "))
 	items := make([]list.Item, 0, len(s.Champions))
 	for _, c := range sortChampions(s.Champions, sortMode) {
 		items = append(items, champItem{champ: c, session: s})
@@ -211,7 +225,7 @@ func (bl *buildList) CycleSort() string {
 		}
 		_ = bl.Model.SetItems(items)
 	}
-	return SortModes[bl.sortMode]
+	return sortModeLabel(bl.sortMode)
 }
 
 // Counts devuelve (visibles, total) respetando el filtro.

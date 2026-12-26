@@ -17,6 +17,7 @@ import (
 	"github.com/Eion21/mobatui/internal/cache"
 	"github.com/Eion21/mobatui/internal/ddragon"
 	"github.com/Eion21/mobatui/internal/deadlock"
+	"github.com/Eion21/mobatui/internal/i18n"
 	"github.com/Eion21/mobatui/internal/lolalytics"
 	"github.com/Eion21/mobatui/internal/model"
 	"github.com/Eion21/mobatui/internal/staticdata"
@@ -25,6 +26,9 @@ import (
 )
 
 func main() {
+	if l, ok := i18n.Parse(os.Getenv("MOBATUI_LANG")); ok {
+		i18n.Set(l)
+	}
 	gameID := model.GameLoL
 	mode := "api"
 	if len(os.Args) > 1 && os.Args[1] != "" {
@@ -50,7 +54,7 @@ func main() {
 	}
 	c.Offline = os.Getenv("MOBATUI_OFFLINE") != "" || os.Getenv("BUILDS_OFFLINE") != ""
 
-	ddClient := ddragon.New(c, "testdata/ddragon", "es_ES")
+	ddClient := ddragon.New(c, "testdata/ddragon", i18n.DefaultDataDragonLocale(i18n.Current()))
 	loader := ui.Loader{
 		UggDir:      "testdata/ugg",
 		DeadlockDir: "testdata/deadlock/builds",

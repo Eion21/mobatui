@@ -7,6 +7,8 @@ package version
 import (
 	"strings"
 	"testing"
+
+	"github.com/Eion21/mobatui/internal/i18n"
 )
 
 // buildInfoDe rellena los campos con la misma forma que deja Go.
@@ -340,5 +342,22 @@ func TestInjectedCommitIncompleto(t *testing.T) {
 	}
 	if info.Version != "1.0.0" {
 		t.Errorf("versión = %q", info.Version)
+	}
+}
+
+func TestVerboseEnglish(t *testing.T) {
+	t.Cleanup(func() { i18n.Set(i18n.ES) })
+	i18n.Set(i18n.EN)
+
+	out := (Info{Version: "0.2.3", Source: SourceInjected}).Verbose()
+	for _, want := range []string{"mobatui 0.2.3", "source:   ldflags", "commit:   (unknown)", "go:", "platform:"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("Verbose() EN missing %q:\n%s", want, out)
+		}
+	}
+	for _, bad := range []string{"fuente:", "desconocido", "plataforma:"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("Verbose() EN leaked Spanish %q:\n%s", bad, out)
+		}
 	}
 }

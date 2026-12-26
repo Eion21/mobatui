@@ -14,7 +14,7 @@ func TestRoundtrip(t *testing.T) {
 	}
 	want := Config{
 		LastGame: "deadlock", LastChampion: "Abrams", LastRole: "ALL",
-		LastTab: 1, ArtMode: 2, SortMode: 1, SeenHint: true,
+		LastTab: 1, ArtMode: 2, SortMode: 1, SeenHint: true, Lang: "en",
 	}
 	if err := want.Save(); err != nil {
 		t.Fatal(err)

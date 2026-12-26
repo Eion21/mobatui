@@ -14,6 +14,7 @@ import (
 
 	"github.com/Eion21/mobatui/internal/clean"
 	"github.com/Eion21/mobatui/internal/config"
+	"github.com/Eion21/mobatui/internal/i18n"
 	"github.com/Eion21/mobatui/internal/lolbuild"
 	"github.com/Eion21/mobatui/internal/model"
 )
@@ -106,10 +107,16 @@ func (d detailView) SelectTabForRender(name string) detailView {
 // Lolalytics trae matchups (tabla enemy) también para LoL.
 func (d detailView) tabs() []string {
 	if d.session.Game == model.GameDeadlock {
+		if i18n.IsEN() {
+			return []string{"Items", "Summary", "Matchups", "Abilities"}
+		}
 		return []string{"Ítems", "Resumen", "Matchups", "Habilidades"}
 	}
 	// Nombres cortos: siete pestañas deben caber en 80 columnas junto
 	// con su número. El nombre largo va en el contenido de la vista.
+	if i18n.IsEN() {
+		return []string{"Items", "Route", "Alt.", "Summary", "Runes", "Skills", "Match."}
+	}
 	return []string{"Ítems", "Ruta", "Alt.", "Resumen", "Runas", "Habil.", "Match."}
 }
 
@@ -283,24 +290,24 @@ func (d detailView) Update(msg tea.Msg) (detailView, tea.Cmd) {
 		}
 		d.sync()
 		if d.session.botMissionDone {
-			return d, toastCmd("BOT: después de la misión")
+			return d, toastCmd(i18n.Pick("BOT: después de la misión", "BOT: post-quest"))
 		}
-		return d, toastCmd("BOT: antes de la misión")
+		return d, toastCmd(i18n.Pick("BOT: antes de la misión", "BOT: pre-quest"))
 	case "a":
 		d.artMode = (d.artMode + 1) % 3
 		d.sync()
-		return d, toastCmd("Retrato: " + d.artModeName())
+		return d, toastCmd(i18n.Pick("Retrato: ", "Portrait: ") + d.artModeName())
 	case "u":
 		if d.session.Game == model.GameDeadlock {
 			d.showUpgrades = !d.showUpgrades
 			d.clampSel()
 			d.scrollAnchor = -1 // la lista cambia: el auto-scroll reacomoda
 			d.sync()
-			estado := "plegadas"
+			estado := i18n.Pick("plegadas", "collapsed")
 			if d.showUpgrades {
-				estado = "visibles"
+				estado = i18n.Pick("visibles", "expanded")
 			}
-			return d, toastCmd("Mejoras: " + estado)
+			return d, toastCmd(i18n.Pick("Mejoras: ", "Upgrades: ") + estado)
 		}
 	case "left", "h":
 		if d.itemIdx > 0 {
@@ -579,7 +586,7 @@ func (d detailView) foldedBootsResume() string {
 	for _, bt := range rest {
 		parts = append(parts, fmt.Sprintf("%s %s", d.session.ItemName(bt.ID), pct(bt.WinRate)))
 	}
-	return fmt.Sprintf("otras botas (%d): %s", len(rest), strings.Join(parts, " · "))
+	return i18n.Pickf("otras botas (%d): %s", "other boots (%d): %s", len(rest), strings.Join(parts, " · "))
 }
 
 // dlBuildCards elige la build de Deadlock como la construyen los
@@ -919,10 +926,14 @@ func scrollHint(above bool, below int) string {
 	}
 	var parts []string
 	if above {
-		parts = append(parts, "▲ más arriba")
+		parts = append(parts, i18n.Pick("▲ más arriba", "▲ more above"))
 	}
 	if below > 0 {
-		parts = append(parts, fmt.Sprintf("▼ quedan %d líneas", below))
+		if below == 1 {
+			parts = append(parts, i18n.Pick("▼ queda 1 línea", "▼ 1 more line"))
+		} else {
+			parts = append(parts, i18n.Pickf("▼ quedan %d líneas", "▼ %d more lines", below))
+		}
 	}
 	return stDim.Render("  " + strings.Join(parts, " · "))
 }
@@ -1030,7 +1041,7 @@ func (d detailView) headerView() string {
 	if b == nil {
 		// Campeón sin rol canónico: cabecera sin métricas en vez de
 		// desreferenciar nil.
-		metrics = stDim.Render("sin datos para los roles de este juego")
+		metrics = stDim.Render(i18n.Pick("sin datos para los roles de este juego", "no data for this game's roles"))
 	} else {
 		// El separador final solo se dibuja si hay prioridad de
 		// habilidades: sin ella quedaba un "·" colgando al final.
@@ -1041,7 +1052,7 @@ func (d detailView) headerView() string {
 		prov := d.provenance()
 		parts := []string{
 			stDim.Render(headerPatchLabel(prov, d.width >= 100) + " · " +
-				nThousand(b.Total.Games) + " partidas · "),
+				nThousand(b.Total.Games) + i18n.Pick(" partidas · ", " games · ")),
 			wrStyle(b.WinRate, b.Total.Games).Render("WR " + pct(b.WinRate)),
 		}
 		if prio := d.priorityLine(); prio != "" {
@@ -1089,7 +1100,7 @@ func (d detailView) trendStrip() string {
 	// lleva su mes ("55,2 % (oct 25)"); con 4+ la chispa ya se lee
 	// como línea de tendencia.
 	labeled := len(b.WRTrend) < 4
-	parts := []string{stDim.Render("Tendencia ")}
+	parts := []string{stDim.Render(i18n.Pick("Tendencia ", "Trend "))}
 	for i, p := range b.WRTrend {
 		if i > 0 {
 			parts = append(parts, stDim.Render("→ "))
@@ -1107,13 +1118,18 @@ func (d detailView) trendStrip() string {
 	return lipgloss.JoinHorizontal(lipgloss.Top, parts...)
 }
 
-// meses nombra las ventanas de la tendencia en español.
+// meses nombra las ventanas de la tendencia en español e inglés.
 var meses = []string{"ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"}
+var monthsEN = []string{"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"}
 
-// monthLabel nombra la ventana mensual de la tendencia: "oct 25".
+// monthLabel nombra la ventana mensual de la tendencia: "oct 25" / "Oct 25".
 func monthLabel(t int64) string {
 	m := time.Unix(t, 0).UTC()
-	return fmt.Sprintf("%s %02d", meses[int(m.Month())-1], m.Year()%100)
+	names := meses
+	if i18n.IsEN() {
+		names = monthsEN
+	}
+	return fmt.Sprintf("%s %02d", names[int(m.Month())-1], m.Year()%100)
 }
 
 // portraitSide: retrato ASCII como panel lateral (≈20×10 celdas).
@@ -1146,7 +1162,7 @@ func (d detailView) rolesBadges() string {
 		}
 		parts = append(parts, zoneMgr.Mark(fmt.Sprintf("role:%d", i), pill))
 	}
-	return strings.Join(parts, " ") + "  " + stHelp.Render("r cambiar")
+	return strings.Join(parts, " ") + "  " + stHelp.Render(i18n.Pick("r cambiar", "r switch"))
 }
 
 // tabsView: pestañas que parecen pestañas — la activa en dorado con
@@ -1158,7 +1174,13 @@ func (d detailView) tabsView() string {
 	// cerrar el separador.
 	names := d.tabs()
 	sep := "   "
-	short := map[string]string{"Resumen": "Resum.", "Habilidades": "Habil.", "Matchups": "Match."}
+	short := map[string]string{
+		"Resumen":     "Resum.",
+		"Habilidades": "Habil.",
+		"Matchups":    "Match.",
+		"Summary":     "Sum.",
+		"Abilities":   "Abil.",
+	}
 	if lipgloss.Width(strings.Join(names, sep)) > d.width-4 {
 		sep = "  "
 		for i, n := range names {
@@ -1202,7 +1224,7 @@ func (d detailView) tabsView() string {
 // canónico) no tiene ninguna: se avisa en vez de desreferenciar nil.
 func (d detailView) tabView() string {
 	if d.CurrentBuild() == nil {
-		return stDim.Render("sin datos de build para este campeón en este juego")
+		return stDim.Render(i18n.Pick("sin datos de build para este campeón en este juego", "no build data for this champion in this game"))
 	}
 	// Despacho por índice canónico. Las etiquetas se abrevian para que
 	// siete pestañas quepan en 80 columnas (`Habil.`, `Match.`), así que
@@ -1250,7 +1272,10 @@ func (d detailView) tabView() string {
 func (d detailView) itemsView() string {
 	cards := d.cardList()
 	if len(cards) == 0 {
-		message := stDim.Render("sin ítems con muestra suficiente (filtro: ≥100 partidas o ≥20 con ≥5% pick)")
+		message := stDim.Render(i18n.Pick(
+			"sin ítems con muestra suficiente (filtro: ≥100 partidas o ≥20 con ≥5% pick)",
+			"no items with sufficient sample (filter: ≥100 games or ≥20 with ≥5% pick)",
+		))
 		if d.session.Game == model.GameDeadlock {
 			if status := d.routeStatus(); status != "" {
 				return stDim.Render(status) + "\n" + message
@@ -1323,8 +1348,8 @@ func (d detailView) itemsSections(cards []cardItem) (sections []string, starts [
 		boots = cards[nCore : n-1]
 	}
 	split(core, 0, "CORE")
-	split(situ, coreEnd, "SITUACIONALES")
-	split(boots, nCore, "BOTAS")
+	split(situ, coreEnd, i18n.Pick("SITUACIONALES", "SITUATIONAL"))
+	split(boots, nCore, i18n.Pick("BOTAS", "BOOTS"))
 	// Botas alternativas plegadas: una línea informativa en vez de
 	// tarjetas que nadie compra.
 	if r := d.foldedBootsResume(); r != "" {
@@ -1371,7 +1396,7 @@ func comboLine(name func(int) string, c model.ItemCombo) string {
 	for _, id := range c.IDs {
 		names = append(names, name(id))
 	}
-	return fmt.Sprintf("combo: %s · WR %s · %s partidas",
+	return i18n.Pickf("combo: %s · WR %s · %s partidas", "combo: %s · WR %s · %s games",
 		strings.Join(names, " + "), pct(c.WinRate()), nThousand(c.Games))
 }
 
@@ -1403,7 +1428,7 @@ func (d detailView) orderBlock() string {
 	}
 	parts := make([]string, 0, len(entries))
 	for i, it := range entries {
-		s := fmt.Sprintf("%d.º %s", i+1, stKeyName.Render(d.session.ItemName(it.ID)))
+		s := i18n.Pickf("%d.º %s", "#%d %s", i+1, stKeyName.Render(d.session.ItemName(it.ID)))
 		if it.AvgBuyS > 0 {
 			s += stDim.Render(fmt.Sprintf(" %d'", int(it.AvgBuyS/60+0.5)))
 		}
@@ -1420,14 +1445,14 @@ func (d detailView) spellsLine() string {
 		return ""
 	}
 	top := b.Spells[0]
-	return fmt.Sprintf("%s · WR %s · %s partidas",
+	return i18n.Pickf("%s · WR %s · %s partidas", "%s · WR %s · %s games",
 		d.session.SpellPairName(top.IDs), pct(top.WinRate()), nThousand(top.Games))
 }
 
 // spellsSection: título y línea del par de hechizos más usado.
 func (d detailView) spellsSection() []string {
 	if s := d.spellsLine(); s != "" {
-		return []string{stSection.Render("◆ HECHIZOS"), s}
+		return []string{stSection.Render(i18n.Pick("◆ HECHIZOS", "◆ SPELLS")), s}
 	}
 	return nil
 }
@@ -1435,7 +1460,7 @@ func (d detailView) spellsSection() []string {
 // orderSection: título y línea del orden de compra medido.
 func (d detailView) orderSection() []string {
 	if s := d.orderBlock(); s != "" {
-		return []string{stSection.Render("◆ ORDEN DE COMPRA"), s}
+		return []string{stSection.Render(i18n.Pick("◆ ORDEN DE COMPRA", "◆ BUY ORDER")), s}
 	}
 	return nil
 }
@@ -1448,7 +1473,7 @@ func (d detailView) routeStatus() string {
 			if hb != nil {
 				return ""
 			}
-			return "Calculando build…"
+			return i18n.Pick("Calculando build…", "Computing build…")
 		}
 	}
 	steps, requested := d.session.Routes[d.champ.Key]
@@ -1456,16 +1481,23 @@ func (d detailView) routeStatus() string {
 		return ""
 	}
 	if (requested && steps == nil) || (!requested && d.session.Runs != nil) {
-		return "Cargando ruta de compra…"
+		return i18n.Pick("Cargando ruta de compra…", "Loading purchase route…")
 	}
 	// La ausencia tiene causas distintas: se dice cuál en vez de un
 	// texto único. El detalle técnico queda en los logs.
 	if why, ok := d.session.RouteWhy[d.champ.Key]; ok {
 		if s := why.short(); s != "" {
-			return "Ruta no disponible (" + s + ") — mostrando estadísticas generales"
+			return i18n.Pickf(
+				"Ruta no disponible (%s) — mostrando estadísticas generales",
+				"Route unavailable (%s) — showing general stats",
+				s,
+			)
 		}
 	}
-	return "Ruta no disponible — mostrando estadísticas generales"
+	return i18n.Pick(
+		"Ruta no disponible — mostrando estadísticas generales",
+		"Route unavailable — showing general stats",
+	)
 }
 
 // dlRouteHeader builds the compact single-line header shown before the
@@ -1481,14 +1513,14 @@ func (d detailView) dlRouteHeader() string {
 	}
 	st := steps[0]
 	// Always show at minimum: "Ruta observada · N partidas"
-	parts := []string{"Ruta observada"}
+	parts := []string{i18n.Pick("Ruta observada", "Observed route")}
 	if st.SampleSize > 0 {
-		parts = append(parts, fmt.Sprintf("%d partidas", st.SampleSize))
+		parts = append(parts, i18n.Pickf("%d partidas", "%d games", st.SampleSize))
 	}
 	header := strings.Join(parts, " · ")
 	// Append threshold only when it fits (terminals ≥50 cols).
 	if st.MinShare > 0 && d.width >= 50 {
-		threshold := fmt.Sprintf("aparición ≥%g%%", st.MinShare*100)
+		threshold := i18n.Pickf("aparición ≥%g%%", "share ≥%g%%", st.MinShare*100)
 		full := header + " · " + threshold
 		if lipgloss.Width(full) <= d.width-4 {
 			header = full
@@ -1603,7 +1635,7 @@ func (d detailView) hybridSections(cards []cardItem) (sections []string, starts 
 
 	// Ampliaciones: una sola sección, ya vienen en orden cronológico.
 	if start, end := sectionRange(cards, SectionExtensions); start >= 0 {
-		emit("◆ AMPLIACIONES", start, end)
+		emit(i18n.Pick("◆ AMPLIACIONES", "◆ EXTENSIONS"), start, end)
 	}
 
 	// Situacionales agrupados por función: la etiqueta ya existe y es
@@ -1627,7 +1659,7 @@ func (d detailView) hybridSections(cards []cardItem) (sections []string, starts 
 			}
 			// Un grupo puede tener huecos si el orden mezcla funciones:
 			// se emiten solo las tarjetas de esa función.
-			emitFiltered("◆ SITUACIONALES · "+fn, cards, gStart, gEnd, fn)
+			emitFiltered(i18n.Pick("◆ SITUACIONALES · ", "◆ SITUATIONAL · ")+localizeSituationalFn(fn), cards, gStart, gEnd, fn)
 		}
 		// Objetos sin función reconocida: se listan al final, sin
 		// inventarles categoría.
@@ -1645,7 +1677,7 @@ func (d detailView) hybridSections(cards []cardItem) (sections []string, starts 
 			}
 		}
 		if len(rest) > 0 {
-			emitIndices("◆ SITUACIONALES", cards, rest)
+			emitIndices(i18n.Pick("◆ SITUACIONALES", "◆ SITUATIONAL"), cards, rest)
 		}
 	}
 	return sections, starts
@@ -1659,6 +1691,56 @@ var situationalOrder = []string{
 	"Resistencia al control",
 	"Supervivencia",
 	"Daño adicional",
+}
+
+// localizeSituationalFn translates canonical Deadlock situational tags
+// at the presentation layer without mutating domain values.
+func localizeSituationalFn(fn string) string {
+	if !i18n.IsEN() {
+		return fn
+	}
+	switch fn {
+	case "Anticuración":
+		return "Anti-heal"
+	case "Defensa contra balas":
+		return "Bullet defense"
+	case "Defensa espiritual":
+		return "Spirit defense"
+	case "Resistencia al control":
+		return "CC resistance"
+	case "Supervivencia":
+		return "Survivability"
+	case "Daño adicional":
+		return "Extra damage"
+	default:
+		return fn
+	}
+}
+
+// localizeHybridReason translates Deadlock hybrid build reason lines
+// emitted by internal/deadlock when English UI is active.
+func localizeHybridReason(reason string) string {
+	if !i18n.IsEN() {
+		return reason
+	}
+	if strings.HasPrefix(reason, "paso hacia ") {
+		return "builds into " + strings.TrimPrefix(reason, "paso hacia ")
+	}
+	if strings.HasPrefix(reason, "cadena incompleta: falta ") && strings.HasSuffix(reason, " en el catálogo") {
+		mid := strings.TrimPrefix(reason, "cadena incompleta: falta ")
+		mid = strings.TrimSuffix(mid, " en el catálogo")
+		return "incomplete chain: missing " + mid + " in catalog"
+	}
+	if strings.HasPrefix(reason, "share ") && strings.Contains(reason, " · confianza ") {
+		out := strings.Replace(reason, " · confianza alta (", " · high confidence (", 1)
+		out = strings.Replace(out, " · confianza moderada (", " · moderate confidence (", 1)
+		out = strings.Replace(out, " · confianza baja (", " · low confidence (", 1)
+		if idx := strings.Index(out, " · cadena de "); idx >= 0 {
+			out = out[:idx] + " · " + strings.TrimPrefix(out[idx:], " · cadena de ") + "-item chain"
+		}
+		return out
+	}
+	return reason
 }
 
 // sectionRange devuelve el rango contiguo de tarjetas de una sección.
@@ -1687,14 +1769,14 @@ func (d detailView) hybridHeader() string {
 	if hb == nil {
 		return ""
 	}
-	parts := []string{"Build híbrida"}
+	parts := []string{i18n.Pick("Build híbrida", "Hybrid build")}
 	if hb.FinalItems > 0 {
-		parts = append(parts, fmt.Sprintf("%d objetos finales", hb.FinalItems))
+		parts = append(parts, i18n.Pickf("%d objetos finales", "%d final items", hb.FinalItems))
 	}
-	parts = append(parts, "confianza "+ConfidenceWord(hb.Confidence))
+	parts = append(parts, i18n.Pick("confianza ", "confidence ")+ConfidenceWord(hb.Confidence))
 	hdr := strings.Join(parts, " · ")
 	if lipgloss.Width(hdr) > d.width-4 {
-		hdr = "Build híbrida · confianza " + ConfidenceWord(hb.Confidence)
+		hdr = i18n.Pick("Build híbrida · confianza ", "Hybrid build · confidence ") + ConfidenceWord(hb.Confidence)
 	}
 	return stDim.Render(hdr)
 }
@@ -1704,11 +1786,11 @@ func (d detailView) hybridHeader() string {
 func ConfidenceWord(c float64) string {
 	switch {
 	case c >= 0.70:
-		return "alta"
+		return i18n.Pick("alta", "high")
 	case c >= 0.45:
-		return "moderada"
+		return i18n.Pick("moderada", "moderate")
 	default:
-		return "baja"
+		return i18n.Pick("baja", "low")
 	}
 }
 
@@ -1739,7 +1821,10 @@ func (d detailView) itemsSectionsDL(cards []cardItem) (sections []string, starts
 		line += lipgloss.Height(title)
 		if outside {
 			desc := lipgloss.NewStyle().Width(max(24, d.width-10)).Render(
-				stDim.Render("Compras registradas en las estadísticas generales que no forman parte de esta ruta"))
+				stDim.Render(i18n.Pick(
+					"Compras registradas en las estadísticas generales que no forman parte de esta ruta",
+					"Purchases recorded in general stats that are not part of this route",
+				)))
 			rows = append(rows, desc)
 			line += lipgloss.Height(desc)
 		}
@@ -1758,7 +1843,7 @@ func (d detailView) itemsSectionsDL(cards []cardItem) (sections []string, starts
 	}
 
 	if !withRoute {
-		title := stDim.Render(d.routeStatus()) + "\n" + stSection.Render("◆ Compras frecuentes")
+		title := stDim.Render(d.routeStatus()) + "\n" + stSection.Render(i18n.Pick("◆ Compras frecuentes", "◆ Frequent buys"))
 		emit(title, 0, len(cards), false)
 		return sections, starts
 	}
@@ -1777,12 +1862,18 @@ func (d detailView) itemsSectionsDL(cards []cardItem) (sections []string, starts
 			line += lipgloss.Height(title)
 
 			disc := lipgloss.NewStyle().Width(max(24, d.width-10)).Render(
-				stDim.Render("Las estadísticas generales y la ruta pueden proceder de muestras diferentes"))
+				stDim.Render(i18n.Pick(
+					"Las estadísticas generales y la ruta pueden proceder de muestras diferentes",
+					"General stats and the route may come from different samples",
+				)))
 			rows = append(rows, disc)
 			line += lipgloss.Height(disc)
 			if outside {
 				out := lipgloss.NewStyle().Width(max(24, d.width-10)).Render(
-					stDim.Render("Compras registradas en las estadísticas generales que no forman parte de esta ruta"))
+					stDim.Render(i18n.Pick(
+						"Compras registradas en las estadísticas generales que no forman parte de esta ruta",
+						"Purchases recorded in general stats that are not part of this route",
+					)))
 				rows = append(rows, out)
 				line += lipgloss.Height(out)
 			}
@@ -1806,7 +1897,7 @@ func (d detailView) itemsSectionsDL(cards []cardItem) (sections []string, starts
 	phase := -1
 	for start := 0; start < len(cards); {
 		if withRoute && cards[start].order == 0 {
-			emit("◆ Fuera de la ruta", start, len(cards), true)
+			emit(i18n.Pick("◆ Fuera de la ruta", "◆ Outside route"), start, len(cards), true)
 			break
 		}
 		if p := dlPhaseOf(cards[start].dlMinuteOf()); p > phase {
@@ -1985,7 +2076,7 @@ func (d detailView) selectionLine() string {
 	c := cards[d.itemIdx]
 	name := d.session.ItemName(c.item.ID)
 	if c.boot {
-		name = stDim.Render("[botas] ") + name
+		name = stDim.Render(i18n.Pick("[botas] ", "[boots] ")) + name
 	}
 	if c.ward {
 		name = stDim.Render("[ward] ") + name
@@ -1993,7 +2084,7 @@ func (d detailView) selectionLine() string {
 	if d.session.Game == model.GameDeadlock {
 		return d.dlSelectionLine(c)
 	}
-	line := fmt.Sprintf("▸ %s · WR %s · pick %s · %s partidas",
+	line := i18n.Pickf("▸ %s · WR %s · pick %s · %s partidas", "▸ %s · WR %s · pick %s · %s games",
 		stKeyName.Render(name),
 		wrStyle(c.item.WinRate, c.item.Games).Render(pct(c.item.WinRate)),
 		stDim.Render(pct(c.item.PickRate)),
@@ -2019,7 +2110,7 @@ func (d detailView) selectionLine() string {
 // trae; sin datos no dibuja la sección.
 func (d detailView) resumenView() string {
 	if d.CurrentBuild() == nil {
-		return stDim.Render("sin datos de build")
+		return stDim.Render(i18n.Pick("sin datos de build", "no build data"))
 	}
 	var sec []string
 	add := func(title, body string) {
@@ -2028,15 +2119,15 @@ func (d detailView) resumenView() string {
 		}
 		sec = append(sec, stSection.Render("◆ "+title), body)
 	}
-	add("HECHIZOS", d.spellsLine())
-	add("INICIO", d.startItemsLine())
-	add("RUNA CLAVE", d.keyRuneLine())
-	add("ORDEN DE COMPRA", d.orderBlock())
-	add("BOTAS", d.bootsLine())
-	add("HABILIDADES", d.priorityLine())
-	add("ÍTEMS", d.coreTopLine())
+	add(i18n.Pick("HECHIZOS", "SPELLS"), d.spellsLine())
+	add(i18n.Pick("INICIO", "STARTERS"), d.startItemsLine())
+	add(i18n.Pick("RUNA CLAVE", "KEYSTONE"), d.keyRuneLine())
+	add(i18n.Pick("ORDEN DE COMPRA", "BUY ORDER"), d.orderBlock())
+	add(i18n.Pick("BOTAS", "BOOTS"), d.bootsLine())
+	add(i18n.Pick("HABILIDADES", "ABILITIES"), d.priorityLine())
+	add(i18n.Pick("ÍTEMS", "ITEMS"), d.coreTopLine())
 	if len(sec) == 0 {
-		return stDim.Render("sin datos de build")
+		return stDim.Render(i18n.Pick("sin datos de build", "no build data"))
 	}
 	return lipgloss.JoinVertical(lipgloss.Left, sec...)
 }
@@ -2061,7 +2152,7 @@ func (d detailView) keyRuneLine() string {
 		return ""
 	}
 	p := b.RunePages[0]
-	return fmt.Sprintf("%s · %s / %s · WR %s · %s partidas",
+	return i18n.Pickf("%s · %s / %s · WR %s · %s partidas", "%s · %s / %s · WR %s · %s games",
 		stKeyName.Render(d.session.RuneName(p.KeystoneID)),
 		d.session.TreeName(p.PrimaryTree), d.session.TreeName(p.SecondaryTree),
 		wrStyle(p.WinRate, p.Games).Render(pct(p.WinRate)), nThousand(p.Games))
@@ -2074,7 +2165,7 @@ func (d detailView) bootsLine() string {
 		return ""
 	}
 	bt := b.Boots[0]
-	return fmt.Sprintf("%s · WR %s · pick %s · %s partidas",
+	return i18n.Pickf("%s · WR %s · pick %s · %s partidas", "%s · WR %s · pick %s · %s games",
 		stKeyName.Render(d.session.ItemName(bt.ID)),
 		wrStyle(bt.WinRate, bt.Games).Render(pct(bt.WinRate)),
 		stDim.Render(pct(bt.PickRate)), stDim.Render(nThousand(bt.Games)))
@@ -2239,9 +2330,9 @@ func routeFreshness(st RouteStep, now time.Time) (bool, string) {
 		if st.DataFetchedAt.IsZero() {
 			return true, ""
 		}
-		return true, "datos de hace " + humanAge(now.Sub(st.DataFetchedAt))
+		return true, i18n.Pick("datos de hace ", "data from ") + humanAge(now.Sub(st.DataFetchedAt)) + i18n.Pick("", " ago")
 	case "fixed":
-		return true, "respaldo local"
+		return true, i18n.Pick("respaldo local", "local fallback")
 	default:
 		return false, ""
 	}
@@ -2250,9 +2341,9 @@ func routeFreshness(st RouteStep, now time.Time) (bool, string) {
 // stalePrefix marca la cabecera cuando la ruta no es fresca.
 func stalePrefix(st RouteStep) string {
 	if st.DataState == "fixed" {
-		return stWinrateBad.Render("Ruta de respaldo · ")
+		return stWinrateBad.Render(i18n.Pick("Ruta de respaldo · ", "Fallback route · "))
 	}
-	return stWinrateBad.Render("Ruta almacenada · ")
+	return stWinrateBad.Render(i18n.Pick("Ruta almacenada · ", "Cached route · "))
 }
 
 // minMatchupGames filtra cruces sin muestra significativa.
@@ -2264,9 +2355,15 @@ func (d detailView) matchupsView() string {
 	b := d.CurrentBuild()
 	if len(b.Matchups) == 0 && len(b.Synergies) == 0 {
 		if d.session.Game == model.GameDeadlock {
-			return stDim.Render("la fuente no publica enfrentamientos para este héroe")
+			return stDim.Render(i18n.Pick(
+				"la fuente no publica enfrentamientos para este héroe",
+				"source does not publish matchups for this hero",
+			))
 		}
-		return stDim.Render("la fuente no publica enfrentamientos por campeón en este rol")
+		return stDim.Render(i18n.Pick(
+			"la fuente no publica enfrentamientos por campeón en este rol",
+			"source does not publish matchups for this champion in this role",
+		))
 	}
 	nameOf := d.session.Names.HeroNameByID
 	usable := func(refs []model.HeroRef) []model.HeroRef {
@@ -2301,12 +2398,12 @@ func (d detailView) matchupsView() string {
 		var lines []string
 		lines = append(lines, stSection.Render("◆ "+title))
 		if len(refs) == 0 {
-			lines = append(lines, stDim.Render("sin muestra"))
+			lines = append(lines, stDim.Render(i18n.Pick("sin muestra", "no sample")))
 		}
 		for _, r := range refs[:min(5, len(refs))] {
 			name := nameOf[r.HeroID]
 			if name == "" {
-				name = fmt.Sprintf("Héroe %d", r.HeroID)
+				name = i18n.Pickf("Héroe %d", "Hero %d", r.HeroID)
 			}
 			lines = append(lines, fmt.Sprintf("• %-14s %s %s",
 				truncate(name, 14),
@@ -2316,9 +2413,9 @@ func (d detailView) matchupsView() string {
 		return stPanel.Render(lipgloss.JoinVertical(lipgloss.Left, lines...))
 	}
 	return lipgloss.JoinHorizontal(lipgloss.Top,
-		list("DIFÍCILES", worstRef), " ",
-		list("FÁCILES", bestRef), " ",
-		list("SINERGIAS", synRef))
+		list(i18n.Pick("DIFÍCILES", "TOUGH"), worstRef), " ",
+		list(i18n.Pick("FÁCILES", "FAVORABLE"), bestRef), " ",
+		list(i18n.Pick("SINERGIAS", "SYNERGIES"), synRef))
 }
 
 // ─── pestaña runas ─────────────────────────────────────────────────
@@ -2342,7 +2439,7 @@ var runePanelSep = "  "
 func (d detailView) runesView() string {
 	b := d.CurrentBuild()
 	if len(b.RunePages) == 0 {
-		return stDim.Render("sin runas con muestra suficiente")
+		return stDim.Render(i18n.Pick("sin runas con muestra suficiente", "no runes with sufficient sample"))
 	}
 	p := b.RunePages[0]
 	lay := d.runesLayout(b)
@@ -2399,7 +2496,7 @@ func (d detailView) runePanelBodies(p model.RankedRunePage) (prim, sec string) {
 // runeSummary compone la línea de resumen: árboles, WR y partidas. Se
 // parte en varias líneas si el ancho no la admite entera.
 func (d detailView) runeSummary(p model.RankedRunePage) string {
-	return fmt.Sprintf("%s / %s · WR %s · %s partidas",
+	return i18n.Pickf("%s / %s · WR %s · %s partidas", "%s / %s · WR %s · %s games",
 		stValue.Render(d.session.TreeName(p.PrimaryTree)),
 		stValue.Render(d.session.TreeName(p.SecondaryTree)),
 		wrStyle(p.WinRate, p.Games).Render(pct(p.WinRate)),
@@ -2441,7 +2538,7 @@ func (d detailView) runeShardsLine(p model.RankedRunePage) string {
 	if len(names) == 0 {
 		return ""
 	}
-	return stDim.Render("fragmentos: " + strings.Join(names, " · "))
+	return stDim.Render(i18n.Pick("fragmentos: ", "shards: ") + strings.Join(names, " · "))
 }
 
 // runeAltLine devuelve la alternativa al pie, o "" si solo hay una.
@@ -2450,7 +2547,7 @@ func (d detailView) runeAltLine(b *model.CleanBuild) string {
 		return ""
 	}
 	alt := b.RunePages[1]
-	return stDim.Render(fmt.Sprintf("alt: %s (%s partidas)",
+	return stDim.Render(i18n.Pickf("alt: %s (%s partidas)", "alt: %s (%s games)",
 		d.session.RuneName(alt.KeystoneID), nThousand(alt.Games)))
 }
 
@@ -2496,17 +2593,23 @@ func wrapANSI(s string, width int) string {
 // "sin muestra suficiente" ocultaba casos muy distintos.
 func (d detailView) emptySkillsReason(b *model.CleanBuild) string {
 	if b == nil {
-		return "sin datos de build"
+		return i18n.Pick("sin datos de build", "no build data")
 	}
 	// ¿La fuente trajo algo? El planificador recibe la lista cruda, así
 	// que una build sin secuencia y sin prioridad viene de un descarte.
 	if b.SkillOrder.Sequence == "" && len(b.SkillOrder.Priority) == 0 {
 		if d.session.Game == model.GameDeadlock {
-			return "la fuente no publica órdenes de habilidades para este héroe"
+			return i18n.Pick(
+				"la fuente no publica órdenes de habilidades para este héroe",
+				"source does not publish ability orders for this hero",
+			)
 		}
-		return "la fuente no publica una secuencia de habilidades válida para este campeón"
+		return i18n.Pick(
+			"la fuente no publica una secuencia de habilidades válida para este campeón",
+			"source does not publish a valid skill sequence for this champion",
+		)
 	}
-	return "sin secuencia con muestra suficiente"
+	return i18n.Pick("sin secuencia con muestra suficiente", "no sequence with sufficient sample")
 }
 
 // priorityOnlyView muestra SOLO la prioridad de habilidades cuando la
@@ -2515,8 +2618,14 @@ func (d detailView) emptySkillsReason(b *model.CleanBuild) string {
 // subida nivel a nivel.
 func (d detailView) priorityOnlyView(b *model.CleanBuild, prio []rune) []string {
 	var out []string
-	out = append(out, stDim.Render("La fuente no publica una secuencia por nivel válida."))
-	out = append(out, stDim.Render("Se muestra solo el orden de prioridad (qué habilidad maximizar antes)."))
+	out = append(out, stDim.Render(i18n.Pick(
+		"La fuente no publica una secuencia por nivel válida.",
+		"Source does not publish a valid level-by-level sequence.",
+	)))
+	out = append(out, stDim.Render(i18n.Pick(
+		"Se muestra solo el orden de prioridad (qué habilidad maximizar antes).",
+		"Showing max priority order only (which ability to max first).",
+	)))
 	out = append(out, "")
 	parts := make([]string, 0, len(prio))
 	for i, sk := range prio {
@@ -2525,10 +2634,13 @@ func (d detailView) priorityOnlyView(b *model.CleanBuild, prio []rune) []string 
 			parts = append(parts, stDim.Render(" > "))
 		}
 	}
-	out = append(out, "  "+stDim.Render("prioridad  ")+strings.Join(parts, ""))
+	out = append(out, "  "+stDim.Render(i18n.Pick("prioridad  ", "priority   "))+strings.Join(parts, ""))
 	if b.SkillOrder.Games > 0 {
-		out = append(out, stDim.Render(fmt.Sprintf("  muestra: %s partidas · WR %s",
-			nThousand(b.SkillOrder.Games), pct(b.SkillOrder.WinRate()))))
+		out = append(out, stDim.Render(i18n.Pickf(
+			"  muestra: %s partidas · WR %s",
+			"  sample: %s games · WR %s",
+			nThousand(b.SkillOrder.Games), pct(b.SkillOrder.WinRate()),
+		)))
 	}
 	return out
 }
@@ -2552,7 +2664,7 @@ func (d detailView) skillsView() string {
 	seqWR := b.SkillOrder.WinRate()
 	head := lipgloss.JoinHorizontal(lipgloss.Top,
 		d.priorityLine(),
-		stDim.Render(fmt.Sprintf("  ·  WR %s · %s partidas",
+		stDim.Render(i18n.Pickf("  ·  WR %s · %s partidas", "  ·  WR %s · %s games",
 			wrStyle(seqWR, b.SkillOrder.Games).Render(pct(seqWR)),
 			nThousand(b.SkillOrder.Games))))
 	grid := d.abilityGrid(seq)
@@ -2564,7 +2676,10 @@ func (d detailView) skillsView() string {
 	// posiciones no están verificadas, el jugador debe saberlo antes de
 	// leer la matriz.
 	if b.Game == model.GameDeadlock && !b.CanonicalSkillOrder {
-		warn := stWinrateBad.Render("Orden por uso · posiciones no verificadas")
+		warn := stWinrateBad.Render(i18n.Pick(
+			"Orden por uso · posiciones no verificadas",
+			"Ordered by usage · unverified slots",
+		))
 		out = lipgloss.JoinVertical(lipgloss.Left, warn, "", out)
 	}
 	return out
@@ -2707,7 +2822,11 @@ func wrLegend() string {
 		cell(colWrGood, "≥52% ") +
 		cell(colWrNeutral, "≥48% ") +
 		cell(colWrBad, "<48%") +
-		stDim.Render("   ·   gris = muestra baja (<"+fmt.Sprint(lowSampleGames)+" partidas)")
+		stDim.Render(i18n.Pickf(
+			"   ·   gris = muestra baja (<%d partidas)",
+			"   ·   gray = low sample (<%d games)",
+			lowSampleGames,
+		))
 }
 
 // itemPopup: detalle ampliado de la tarjeta activa (Enter). La fuente
@@ -2724,7 +2843,7 @@ func (d detailView) itemPopup() string {
 	name := stKeyName.Render(d.session.ItemName(it.ID))
 	tag := ""
 	if c.boot {
-		tag = stDim.Render(" · botas")
+		tag = stDim.Render(i18n.Pick(" · botas", " · boots"))
 	}
 	if c.ward {
 		tag = stDim.Render(" · ward")
@@ -2732,13 +2851,13 @@ func (d detailView) itemPopup() string {
 	// Ruta de compra (Deadlock): orden de consenso, cadena y tasa de
 	// mejora de la base. Sin ruta: el popup queda como siempre.
 	if c.step > 0 {
-		tag = stDim.Render(fmt.Sprintf(" · paso %d", c.step))
+		tag = stDim.Render(i18n.Pickf(" · paso %d", " · step %d", c.step))
 	}
 	if c.kind == kindUpgrade {
-		tag = stDim.Render(fmt.Sprintf(" · de %s (%d%%)",
+		tag = stDim.Render(i18n.Pickf(" · de %s (%d%%)", " · from %s (%d%%)",
 			c.baseName, int(c.chainRate*100+0.5)))
 	} else if c.upgradedRate >= 0.05 {
-		tag += stDim.Render(fmt.Sprintf(" · ↗ %d%% la mejoran", int(c.upgradedRate*100+0.5)))
+		tag += stDim.Render(i18n.Pickf(" · ↗ %d%% la mejoran", " · ↗ %d%% upgrade it", int(c.upgradedRate*100+0.5)))
 	}
 	b := d.CurrentBuild()
 	// El WR va con su banda de Wilson, y la banda se explica aparte:
@@ -2754,9 +2873,12 @@ func (d detailView) itemPopup() string {
 		fmt.Sprintf("  WR        %s%s",
 			wrStyle(it.WinRate, it.Games).Render(pct(it.WinRate)), wilson),
 		fmt.Sprintf("  pick      %s", stDim.Render(pct(it.PickRate))),
-		fmt.Sprintf("  muestra   %s partidas · evidencia %s",
+		i18n.Pickf(
+			"  muestra   %s partidas · evidencia %s",
+			"  sample    %s games · evidence %s",
 			stDim.Render(nThousand(it.Games)),
-			stDim.Render(evidenceWord(it.Games))),
+			stDim.Render(evidenceWord(it.Games)),
+		),
 		"",
 	}
 	// Procedencia en dos líneas: separa el contexto (campeón/rol/fuente)
@@ -2775,7 +2897,7 @@ func (d detailView) itemPopup() string {
 	}
 	if d.session.Game == model.GameDeadlock {
 		delta := (it.WinRate - b.WinRate) * 100
-		lines = append(lines, fmt.Sprintf("  Δ WR      %+.1f puntos vs. héroe", delta))
+		lines = append(lines, i18n.Pickf("  Δ WR      %+.1f puntos vs. héroe", "  Δ WR      %+.1f pts vs. hero", delta))
 		if delta >= deltaAviso {
 			// Advertencia breve arriba y explicación abajo: el popup es
 			// el sitio donde cabe decir que el dato NO es causal.
@@ -2787,13 +2909,16 @@ func (d detailView) itemPopup() string {
 	// mediano al comprarlo (net_worth_at_buy es acumulado, no almas en
 	// mano — se muestra como "patrimonio", nunca "almas al comprar").
 	if st, ok := d.routeStepOf(it.ID); ok {
-		ruta := fmt.Sprintf("  ruta      #%d · posición %d–%d · patrim. ~%s",
-			st.Order, st.PosLo, st.PosHi, nThousand(st.MedNet))
+		ruta := i18n.Pickf(
+			"  ruta      #%d · posición %d–%d · patrim. ~%s",
+			"  route     #%d · slot %d–%d · net worth ~%s",
+			st.Order, st.PosLo, st.PosHi, nThousand(st.MedNet),
+		)
 		if c.kind == kindUpgrade {
-			ruta += fmt.Sprintf(" · el %d%% viene de %s",
+			ruta += i18n.Pickf(" · el %d%% viene de %s", " · %d%% build from %s",
 				int(st.ChainRate*100+0.5), c.baseName)
 		} else if st.UpgradedRate >= 0.05 {
-			ruta += fmt.Sprintf(" · el %d%% luego la mejora",
+			ruta += i18n.Pickf(" · el %d%% luego la mejora", " · %d%% upgrade later",
 				int(st.UpgradedRate*100+0.5))
 		}
 		lines = append(lines[:3], append([]string{"",
@@ -2802,21 +2927,25 @@ func (d detailView) itemPopup() string {
 	// Build híbrida: confianza, procedencia y motivo. La confianza se
 	// presenta como etiqueta cualitativa, nunca como probabilidad.
 	if c.hybrid {
-		conf := fmt.Sprintf("  confianza %s", ConfidenceWord(c.hybridConf))
+		conf := i18n.Pickf("  confianza %s", "  confidence %s", ConfidenceWord(c.hybridConf))
 		if c.hybridShare > 0 {
-			conf += fmt.Sprintf(" · aparece en %.0f%% de las partidas", c.hybridShare*100)
+			conf += i18n.Pickf(
+				" · aparece en %.0f%% de las partidas",
+				" · appears in %.0f%% of games",
+				c.hybridShare*100,
+			)
 		}
 		lines = append(lines[:3], append([]string{"", stDim.Render(conf)}, lines[3:]...)...)
 		if len(c.hybridOrigin) > 0 {
 			lines = append(lines[:4], append([]string{
-				stDim.Render("  procedencia " + strings.Join(c.hybridOrigin, ", ")),
+				stDim.Render(i18n.Pick("  procedencia ", "  source      ") + strings.Join(c.hybridOrigin, ", ")),
 			}, lines[4:]...)...)
 		}
 		if c.hybridReason != "" && c.hybridSection != SectionSituationals {
-			lines = append(lines, "", stValue.Render("  "+c.hybridReason))
+			lines = append(lines, "", stValue.Render("  "+localizeHybridReason(c.hybridReason)))
 		}
 		if c.hybridSection == SectionSituationals {
-			lines = append(lines, "", stValue.Render("  función: "+c.hybridReason))
+			lines = append(lines, "", stValue.Render(i18n.Pick("  función: ", "  role: ")+localizeSituationalFn(c.hybridReason)))
 		}
 	}
 	// Metadatos del ítem (Deadlock): tier, categoría, coste y pasiva.
@@ -2825,7 +2954,7 @@ func (d detailView) itemPopup() string {
 			fmt.Sprintf("  tier      %s · %s · %s",
 				catColorStyle(info.Category).Render(romanTier(info.Tier)),
 				catColorStyle(info.Category).Render(info.Category),
-				stDim.Render(fmt.Sprintf("%d souls", info.Cost))),
+				stDim.Render(i18n.Pickf("%d almas", "%d souls", info.Cost))),
 		}, lines[3:]...)...)
 		if info.Description != "" {
 			lines = append(lines[:6], append([]string{
@@ -2835,7 +2964,7 @@ func (d detailView) itemPopup() string {
 			}, lines[6:]...)...)
 		}
 	}
-	lines = append(lines, "", stDim.Render("esc cierra"))
+	lines = append(lines, "", stDim.Render(i18n.Pick("esc cierra", "esc to close")))
 	boxW := min(56, max(30, d.width-6))
 	box := lipgloss.NewStyle().
 		Border(lipgloss.RoundedBorder()).BorderForeground(colBorder).
@@ -2889,7 +3018,10 @@ func joinWithGap(parts []string, gap string) []string {
 func (d detailView) routeTabView() string {
 	plan := d.lolPlan()
 	if plan == nil {
-		return stDim.Render("sin datos suficientes para construir la ruta de compra")
+		return stDim.Render(i18n.Pick(
+			"sin datos suficientes para construir la ruta de compra",
+			"insufficient data to build purchase route",
+		))
 	}
 	lines := d.routeViewA(plan)
 	if m := d.missionHint(); m != "" {
@@ -2902,7 +3034,10 @@ func (d detailView) routeTabView() string {
 func (d detailView) alternativesTabView() string {
 	plan := d.lolPlan()
 	if plan == nil {
-		return stDim.Render("sin datos suficientes para proponer alternativas")
+		return stDim.Render(i18n.Pick(
+			"sin datos suficientes para proponer alternativas",
+			"insufficient data to suggest alternatives",
+		))
 	}
 	return lipgloss.JoinVertical(lipgloss.Left, d.wrapLines(d.alternativesViewB(plan))...)
 }
@@ -2914,9 +3049,15 @@ func (d detailView) missionHint() string {
 		return ""
 	}
 	if d.session.botMissionDone {
-		return "mostrando BOT después de la misión · M vuelve a antes de misión"
+		return i18n.Pick(
+			"mostrando BOT después de la misión · M vuelve a antes de misión",
+			"showing BOT post-quest · M switches back to pre-quest",
+		)
 	}
-	return "mostrando BOT antes de la misión · M simula después de la misión"
+	return i18n.Pick(
+		"mostrando BOT antes de la misión · M simula después de la misión",
+		"showing BOT pre-quest · M simulates post-quest",
+	)
 }
 
 // shortTabName abrevia el nombre de una pestaña para barras estrechas.
@@ -2930,6 +3071,10 @@ func shortTabName(name string) string {
 		return "Match."
 	case "Alternativas":
 		return "Alt."
+	case "Summary":
+		return "Sum."
+	case "Abilities":
+		return "Abil."
 	default:
 		return name
 	}

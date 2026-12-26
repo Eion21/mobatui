@@ -19,6 +19,7 @@ import (
 	"github.com/Eion21/mobatui/internal/imgrender"
 	"github.com/Eion21/mobatui/internal/staticdata"
 
+	"github.com/Eion21/mobatui/internal/i18n"
 	"github.com/Eion21/mobatui/internal/lolbuild"
 	"github.com/Eion21/mobatui/internal/lolitems"
 	"github.com/Eion21/mobatui/internal/model"
@@ -132,14 +133,14 @@ func (d detailView) routeViewA(plan *lolbuild.Plan) []string {
 	// Título con la etiqueta de evidencia exigida: los pasos item1..item5
 	// son posiciones observadas por separado, la ruta es una
 	// construcción estadística.
-	out = append(out, stSection.Render("◆ RUTA SUGERIDA · basada en compras observadas"))
+	out = append(out, stSection.Render(i18n.Pick("◆ RUTA SUGERIDA · basada en compras observadas", "◆ SUGGESTED ROUTE · based on observed buys")))
 	if note := routeEvidenceNote(plan); note != "" {
 		out = append(out, stDim.Render("  "+note))
 	}
 
 	// Pasos.
 	if len(plan.Steps) == 0 {
-		out = append(out, stDim.Render("  sin pasos de compra con muestra suficiente"))
+		out = append(out, stDim.Render(i18n.Pick("  sin pasos de compra con muestra suficiente", "  no purchase steps with sufficient sample")))
 	}
 	// Cada paso lleva su zona para poder seleccionarlo y abrir su
 	// popup con el mouse, igual que las tarjetas de Ítems.
@@ -152,21 +153,21 @@ func (d detailView) routeViewA(plan *lolbuild.Plan) []string {
 		b := plan.Boots[0]
 		var line string
 		if b.BuyMinute > 0 {
-			line = fmt.Sprintf("  botas: %s · ~%d min", stKeyName.Render(b.Name), b.BuyMinute)
+			line = i18n.Pickf("  botas: %s · ~%d min", "  boots: %s · ~%d min", stKeyName.Render(b.Name), b.BuyMinute)
 		} else {
-			line = fmt.Sprintf("  botas: %s", stKeyName.Render(b.Name))
+			line = i18n.Pickf("  botas: %s", "  boots: %s", stKeyName.Render(b.Name))
 		}
 		// La etiqueta de muestra va DENTRO del mismo Render: dos
 		// llamadas a Render por línea añadían una allocación por paso
 		// sin cambiar el resultado visible.
-		line += stDim.Render(fmt.Sprintf(" · %s partidas · %s%s",
+		line += stDim.Render(i18n.Pickf(" · %s partidas · %s%s", " · %s games · %s%s",
 			nThousand(b.Stats.Games), pct(model.Stats.WinRate(b.Stats)),
 			sampleSuffix(b.Stats.Games)))
 		// Las botas son la última fila de tabCardList: misma zona que
 		// las compras para que el clic y el teclado la alcancen.
 		out = append(out, zoneMgr.Mark(fmt.Sprintf("card:%d", len(plan.Steps)), line))
 	} else {
-		out = append(out, stDim.Render("  botas: sin recomendación con muestra suficiente"))
+		out = append(out, stDim.Render(i18n.Pick("  botas: sin recomendación con muestra suficiente", "  boots: no recommendation with sufficient sample")))
 	}
 
 	// Inventario final y estado de misión.
@@ -283,6 +284,68 @@ func (d detailView) itemIconInline(id int) string {
 	return icon + " "
 }
 
+func missionStateLabel(st lolbuild.InventoryState) string {
+	switch st {
+	case lolbuild.MissionPending:
+		return i18n.Pick("pendiente", "pending")
+	case lolbuild.MissionComplete:
+		return i18n.Pick("completada", "completed")
+	default:
+		return i18n.Pick("desconocida", "unknown")
+	}
+}
+
+func questSlotUseLabel(use string) string {
+	switch use {
+	case "botas":
+		return i18n.Pick("botas", "boots")
+	case "guardianes de control":
+		return i18n.Pick("guardianes de control", "control wards")
+	default:
+		return use
+	}
+}
+
+func planIncompleteReason(plan *lolbuild.Plan) string {
+	if !i18n.IsEN() {
+		return plan.Reason
+	}
+	if plan.Evidence == lolbuild.EvidenceFallback {
+		return "source does not publish per-position tables (item1..item5): cannot reconstruct purchase progression"
+	}
+	if plan.PatchMismatch {
+		return fmt.Sprintf(
+			"incompatible catalog: none of the %d sampled items exist in the Data Dragon catalog (patch %s data). The catalog may be from another patch or the source may be down",
+			plan.MissingIDs, plan.Patch,
+		)
+	}
+	if len(plan.Steps) == 0 {
+		if plan.MissingIDs > 0 {
+			return fmt.Sprintf(
+				"%d sampled items are missing from this patch's catalog: cannot build a route without names or categories",
+				plan.MissingIDs,
+			)
+		}
+		return "no purchase steps with sufficient sample"
+	}
+	missing := plan.Inventory.MainSlots - len(plan.FinalMain)
+	if missing > 0 {
+		itemWord := "items"
+		if missing == 1 {
+			itemWord = "item"
+		}
+		slotWord := "slots"
+		if plan.Inventory.MainSlots == 1 {
+			slotWord = "slot"
+		}
+		return fmt.Sprintf(
+			"missing %d %s to fill %d main %s: source has no candidates with sufficient sample; slot left unfilled",
+			missing, itemWord, plan.Inventory.MainSlots, slotWord,
+		)
+	}
+	return plan.Reason
+}
+
 // routeStepLine formatea un paso de compra.
 func (d detailView) routeStepLine(st lolbuild.Step) string {
 	if st.Quest {
@@ -291,7 +354,7 @@ func (d detailView) routeStepLine(st lolbuild.Step) string {
 		return fmt.Sprintf("  %s %s%s",
 			stDim.Render(fmt.Sprintf("%d.", st.Slot)),
 			stKeyName.Render(st.Name),
-			stWinrateGood.Render(" · por misión"))
+			stWinrateGood.Render(i18n.Pick(" · por misión", " · quest item")))
 	}
 	pos := fmt.Sprintf("%d.", st.Slot)
 	// Icono solo para compras reales: un objeto de misión no es una
@@ -301,11 +364,11 @@ func (d detailView) routeStepLine(st lolbuild.Step) string {
 	if st.BuyMinute > 0 {
 		line += stDim.Render(fmt.Sprintf(" · ~%d min", st.BuyMinute))
 	}
-	line += stDim.Render(fmt.Sprintf(" · %s partidas · %s%s",
+	line += stDim.Render(i18n.Pickf(" · %s partidas · %s%s", " · %s games · %s%s",
 		nThousand(st.Stats.Games), pct(model.Stats.WinRate(st.Stats)),
 		sampleSuffix(st.Stats.Games)))
 	if st.Boots {
-		line += stDim.Render(" · botas")
+		line += stDim.Render(i18n.Pick(" · botas", " · boots"))
 	}
 	return line
 }
@@ -314,9 +377,15 @@ func (d detailView) routeStepLine(st lolbuild.Step) string {
 func routeEvidenceNote(plan *lolbuild.Plan) string {
 	switch plan.Evidence {
 	case lolbuild.EvidenceFallback:
-		return "la fuente no publica posiciones: ruta no reconstruible"
+		return i18n.Pick(
+			"la fuente no publica posiciones: ruta no reconstruible",
+			"source does not publish purchase positions: route cannot be rebuilt",
+		)
 	case lolbuild.EvidenceComposed:
-		return "cada paso es la compra N más frecuente; no es la secuencia de una partida real"
+		return i18n.Pick(
+			"cada paso es la compra N más frecuente; no es la secuencia de una partida real",
+			"each step is the most common Nth buy; not a single real match sequence",
+		)
 	default:
 		return ""
 	}
@@ -327,36 +396,33 @@ func (d detailView) finalInventoryLines(plan *lolbuild.Plan) []string {
 	var out []string
 	inv := plan.Inventory
 
-	state := string(inv.State)
-	if inv.State == lolbuild.MissionUnknown {
-		state = "desconocida"
-	}
-	slotInfo := fmt.Sprintf("%d principales", inv.MainSlots)
+	state := missionStateLabel(inv.State)
+	slotInfo := i18n.Pickf("%d principales", "%d main", inv.MainSlots)
 	if inv.BootsSlot {
-		slotInfo += " + botas"
+		slotInfo += i18n.Pick(" + botas", " + boots")
 	}
 	if inv.QuestSlot {
-		slotInfo += fmt.Sprintf(" + ranura de misión (%s)", inv.QuestSlotUse)
+		slotInfo += i18n.Pickf(" + ranura de misión (%s)", " + quest slot (%s)", questSlotUseLabel(inv.QuestSlotUse))
 	}
-	out = append(out, stSection.Render("◆ INVENTARIO FINAL"))
-	out = append(out, stDim.Render(fmt.Sprintf("  misión: %s · %s", state, slotInfo)))
+	out = append(out, stSection.Render(i18n.Pick("◆ INVENTARIO FINAL", "◆ FINAL INVENTORY")))
+	out = append(out, stDim.Render(i18n.Pickf("  misión: %s · %s", "  quest: %s · %s", state, slotInfo)))
 
 	// Objetos equipados, distinguiendo ranura.
 	for _, id := range plan.Final {
 		meta, hasMeta := d.session.ItemCatalog[id]
 		name := d.session.ItemName(id)
-		slot := "principal"
+		slot := i18n.Pick("principal", "main")
 		badge := ""
 		if hasMeta {
 			if lolitems.IsBoots(meta) {
 				if inv.BootsSlot {
-					slot = "principal · botas"
+					slot = i18n.Pick("principal · botas", "main · boots")
 				} else {
-					slot = "ranura de misión"
+					slot = i18n.Pick("ranura de misión", "quest slot")
 				}
 			}
 			if lolitems.IsQuestItem(id) {
-				badge = " · misión"
+				badge = i18n.Pick(" · misión", " · quest")
 			}
 		}
 		out = append(out, fmt.Sprintf("  · %s%s %s",
@@ -365,10 +431,10 @@ func (d detailView) finalInventoryLines(plan *lolbuild.Plan) []string {
 
 	// Completitud: nunca presentar un plan incompleto como completo.
 	if plan.Complete {
-		out = append(out, stWinrateGood.Render("  inventario completo"))
+		out = append(out, stWinrateGood.Render(i18n.Pick("  inventario completo", "  complete inventory")))
 		return out
 	}
-	out = append(out, stWinrateBad.Render("  inventario incompleto: "+plan.Reason))
+	out = append(out, stWinrateBad.Render(i18n.Pick("  inventario incompleto: ", "  incomplete inventory: ")+planIncompleteReason(plan)))
 	out = append(out, d.candidateLines(plan)...)
 	return out
 }
@@ -388,15 +454,20 @@ func (d detailView) candidateLines(plan *lolbuild.Plan) []string {
 	}
 	out := []string{
 		"",
-		stSection.Render("◆ CANDIDATOS PARA COMPLETAR · sin orden observado"),
+		stSection.Render(i18n.Pick(
+			"◆ CANDIDATOS PARA COMPLETAR · sin orden observado",
+			"◆ CANDIDATES TO FILL · no observed order",
+		)),
 	}
 	if d.width >= 60 {
-		out = append(out, stDim.Render(
-			"  no son una sexta compra observada: la fuente no publica el inventario final"))
+		out = append(out, stDim.Render(i18n.Pick(
+			"  no son una sexta compra observada: la fuente no publica el inventario final",
+			"  not an observed 6th buy: source does not publish full final inventories",
+		)))
 	}
 	for _, c := range cands {
 		line := fmt.Sprintf("  · %s%s", d.itemIconInline(c.Item), stKeyName.Render(c.Name))
-		line += stDim.Render(fmt.Sprintf(" · %s partidas", nThousand(c.Stats.Games)))
+		line += stDim.Render(i18n.Pickf(" · %s partidas", " · %s games", nThousand(c.Stats.Games)))
 		if c.PickRate > 0 {
 			line += stDim.Render(fmt.Sprintf(" · pick %.0f%%", c.PickRate))
 		}
@@ -416,31 +487,31 @@ func (d detailView) candidateLines(plan *lolbuild.Plan) []string {
 func altCategoryLabel(c lolitems.Category) string {
 	switch c {
 	case lolitems.CatPhysicalDamage:
-		return "DAÑO FÍSICO"
+		return i18n.Pick("DAÑO FÍSICO", "PHYSICAL DAMAGE")
 	case lolitems.CatMagicDamage:
-		return "DAÑO MÁGICO"
+		return i18n.Pick("DAÑO MÁGICO", "MAGIC DAMAGE")
 	case lolitems.CatArmorPen:
-		return "PENETRACIÓN FÍSICA"
+		return i18n.Pick("PENETRACIÓN FÍSICA", "ARMOR PENETRATION")
 	case lolitems.CatMagicPen:
-		return "PENETRACIÓN MÁGICA"
+		return i18n.Pick("PENETRACIÓN MÁGICA", "MAGIC PENETRATION")
 	case lolitems.CatAttackSpeed:
-		return "VELOCIDAD DE ATAQUE"
+		return i18n.Pick("VELOCIDAD DE ATAQUE", "ATTACK SPEED")
 	case lolitems.CatBoots:
-		return "BOTAS"
+		return i18n.Pick("BOTAS", "BOOTS")
 	case lolitems.CatMovement:
-		return "MOVIMIENTO"
+		return i18n.Pick("MOVIMIENTO", "MOVEMENT")
 	case lolitems.CatArmor:
-		return "ARMADURA"
+		return i18n.Pick("ARMADURA", "ARMOR")
 	case lolitems.CatHealth:
-		return "VIDA"
+		return i18n.Pick("VIDA", "HEALTH")
 	case lolitems.CatMagicResist:
-		return "RESISTENCIA MÁGICA"
+		return i18n.Pick("RESISTENCIA MÁGICA", "MAGIC RESIST")
 	case lolitems.CatAntiHeal:
-		return "ANTICURACIÓN"
+		return i18n.Pick("ANTICURACIÓN", "ANTI-HEAL")
 	case lolitems.CatUtility:
-		return "UTILIDAD"
+		return i18n.Pick("UTILIDAD", "UTILITY")
 	case lolitems.CatSupport:
-		return "APOYO"
+		return i18n.Pick("APOYO", "SUPPORT")
 	default:
 		return string(c)
 	}
@@ -457,15 +528,21 @@ func (d detailView) alternativesViewB(plan *lolbuild.Plan) []string {
 	}
 	var out []string
 	alts := plan.AlternativeItems()
-	out = append(out, stSection.Render("◆ ALTERNATIVAS POR FUNCIÓN"))
+	out = append(out, stSection.Render(i18n.Pick("◆ ALTERNATIVAS POR FUNCIÓN", "◆ ALTERNATIVES BY ROLE")))
 	if len(alts) == 0 {
-		out = append(out, stDim.Render("  sin alternativas con muestra suficiente para este campeón"))
+		out = append(out, stDim.Render(i18n.Pick(
+			"  sin alternativas con muestra suficiente para este campeón",
+			"  no alternatives with sufficient sample for this champion",
+		)))
 		return out
 	}
-	out = append(out, stDim.Render(fmt.Sprintf(
+	out = append(out, stDim.Render(i18n.Pickf(
 		// La vista muestra WR ABSOLUTO de cada objeto, no la diferencia
 		// frente al campeón: el texto no puede prometer un delta.
-		"  %d candidatos con evidencia de uso · el WR es descriptivo, no causal", len(alts))))
+		"  %d candidatos con evidencia de uso · el WR es descriptivo, no causal",
+		"  %d candidates with usage evidence · WR is descriptive, not causal",
+		len(alts),
+	)))
 
 	// Primera categoría de cada objeto: donde se muestra completo.
 	primary := map[int]lolitems.Category{}
@@ -485,7 +562,7 @@ func (d detailView) alternativesViewB(plan *lolbuild.Plan) []string {
 		for _, a := range g.Items {
 			if primary[a.Item] != g.Category {
 				// Ya se mostró arriba: referencia compacta.
-				out = append(out, stDim.Render(fmt.Sprintf("  ↑ %s (ya listado)", a.Name)))
+				out = append(out, stDim.Render(i18n.Pickf("  ↑ %s (ya listado)", "  ↑ %s (listed above)", a.Name)))
 				continue
 			}
 			// El índice de zona es el de tabCardList (una por candidato
@@ -499,7 +576,7 @@ func (d detailView) alternativesViewB(plan *lolbuild.Plan) []string {
 // alternativeLine formatea una alternativa con sus datos reales.
 func (d detailView) alternativeLine(a lolbuild.Alternative) string {
 	line := fmt.Sprintf("  %s%s", d.itemIconInline(a.Item), stKeyName.Render(a.Name))
-	line += stDim.Render(fmt.Sprintf(" · %s partidas", nThousand(a.Stats.Games)))
+	line += stDim.Render(i18n.Pickf(" · %s partidas", " · %s games", nThousand(a.Stats.Games)))
 	line += stDim.Render(fmt.Sprintf(" · pick %.0f%%", a.PickRate))
 	if a.WinRate > 0 {
 		line += stWinrateGood.Render(fmt.Sprintf(" · WR %s%s", pct(a.WinRate),

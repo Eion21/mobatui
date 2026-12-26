@@ -90,7 +90,7 @@ func TestVersionFlagNoInicializaNada(t *testing.T) {
 			if !strings.HasPrefix(out, "mobatui ") {
 				t.Fatalf("salida inesperada:\n%s", out)
 			}
-			for _, want := range []string{"fuente:", "commit:", "go:", "plataforma:"} {
+			for _, want := range []string{"source:", "commit:", "go:", "platform:"} {
 				if !strings.Contains(out, want) {
 					t.Errorf("falta %q en la salida:\n%s", want, out)
 				}
@@ -115,7 +115,7 @@ func TestVersionReleaseInyectada(t *testing.T) {
 	if !strings.HasPrefix(out, "mobatui 0.2.0\n") {
 		t.Fatalf("la versión inyectada no se usó:\n%s", out)
 	}
-	if !strings.Contains(out, "fuente:    ldflags") {
+	if !strings.Contains(out, "source:   ldflags") {
 		t.Errorf("la fuente debía ser ldflags:\n%s", out)
 	}
 }
@@ -155,18 +155,18 @@ func TestVersionGoInstallBuildInfo(t *testing.T) {
 	if !strings.HasPrefix(out, "mobatui ") {
 		t.Fatalf("salida inesperada:\n%s", out)
 	}
-	if !strings.Contains(out, "commit:    ") {
+	if !strings.Contains(out, "commit:   ") {
 		t.Errorf("falta el commit:\n%s", out)
 	}
-	if strings.Contains(out, "(desconocido)") {
+	if strings.Contains(out, "(unknown)") {
 		t.Errorf("se esperaba un commit conocido:\n%s", out)
 	}
-	if strings.Contains(out, "fuente:    ldflags") {
+	if strings.Contains(out, "source:   ldflags") {
 		t.Errorf("sin ldflags no debía usar fuente ldflags:\n%s", out)
 	}
 
 	if tags := exactStableHeadTags(t); len(tags) > 0 {
-		if !strings.Contains(out, "fuente:    buildinfo") {
+		if !strings.Contains(out, "source:   buildinfo") {
 			t.Errorf("en commit etiquetado limpio (%v) la fuente debía ser buildinfo:\n%s", tags, out)
 		}
 		matched := false
@@ -187,7 +187,7 @@ func TestVersionGoInstallBuildInfo(t *testing.T) {
 	if !strings.Contains(out, "(devel)") {
 		t.Fatalf("se esperaba marcador de desarrollo:\n%s", out)
 	}
-	if !strings.Contains(out, "fuente:    (devel)") {
+	if !strings.Contains(out, "source:   (devel)") {
 		t.Errorf("la fuente debía ser (devel):\n%s", out)
 	}
 }
@@ -204,11 +204,11 @@ func TestVersionSinVCSDaDevel(t *testing.T) {
 	if !strings.HasPrefix(out, "mobatui (devel)\n") {
 		t.Fatalf("sin VCS se esperaba mobatui (devel):\n%s", out)
 	}
-	if !strings.Contains(out, "fuente:    (devel)") {
+	if !strings.Contains(out, "source:   (devel)") {
 		t.Errorf("la fuente debía ser (devel):\n%s", out)
 	}
-	if !strings.Contains(out, "commit:    (desconocido)") {
-		t.Errorf("sin VCS el commit debía ser (desconocido):\n%s", out)
+	if !strings.Contains(out, "commit:   (unknown)") {
+		t.Errorf("sin VCS el commit debía ser (unknown):\n%s", out)
 	}
 }
 
@@ -218,16 +218,73 @@ func TestHelpMuestraVersion(t *testing.T) {
 		t.Skip("compila un binario: fuera de -short")
 	}
 	exe := buildMobatui(t)
+	home := t.TempDir()
 	cmd := exec.Command(exe, "--help")
+	cmd.Env = []string{"HOME=" + home, "PATH=" + os.Getenv("PATH")}
 	out, err := cmd.CombinedOutput()
 	// --help de flag sale con código 0 en Go 1.17+ (ErrHelp).
-	if err != nil && !strings.Contains(string(out), "Uso:") {
+	if err != nil && !strings.Contains(string(out), "Usage:") {
 		t.Fatalf("--help: %v\n%s", err, out)
 	}
 	text := string(out)
-	for _, want := range []string{"mobatui ", "Uso:", "-version", "-offline", "-data"} {
+	for _, want := range []string{"mobatui ", "Usage:", "Options:", "-lang", "-version", "-offline", "-data"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("--help no menciona %q:\n%s", want, text)
 		}
+	}
+}
+
+func TestVersionAndHelpSpanish(t *testing.T) {
+	if testing.Short() {
+		t.Skip("compila un binario: fuera de -short")
+	}
+	exe := buildMobatui(t)
+
+	// Via -lang es flag.
+	out, _ := runIsolated(t, exe, "-lang", "es", "--version")
+	for _, want := range []string{"fuente:", "plataforma:"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("-lang es --version missing %q:\n%s", want, out)
+		}
+	}
+
+	home := t.TempDir()
+	helpCmd := exec.Command(exe, "-lang", "es", "--help")
+	helpCmd.Env = []string{"HOME=" + home, "PATH=" + os.Getenv("PATH")}
+	helpOut, _ := helpCmd.CombinedOutput()
+	for _, want := range []string{"Uso:", "Opciones:"} {
+		if !strings.Contains(string(helpOut), want) {
+			t.Errorf("-lang es --help missing %q:\n%s", want, helpOut)
+		}
+	}
+
+	// Via LANG=es_ES.UTF-8 env var.
+	envCmd := exec.Command(exe, "--version")
+	envCmd.Env = []string{"HOME=" + home, "PATH=" + os.Getenv("PATH"), "LANG=es_ES.UTF-8"}
+	envOut, err := envCmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("LANG=es_ES.UTF-8 --version: %v\n%s", err, envOut)
+	}
+	for _, want := range []string{"fuente:", "plataforma:"} {
+		if !strings.Contains(string(envOut), want) {
+			t.Errorf("LANG=es_ES.UTF-8 --version missing %q:\n%s", want, envOut)
+		}
+	}
+}
+
+func TestInvalidLangFlagExitsNonZero(t *testing.T) {
+	if testing.Short() {
+		t.Skip("compila un binario: fuera de -short")
+	}
+	exe := buildMobatui(t)
+	home := t.TempDir()
+	cmd := exec.Command(exe, "-lang", "zz", "--version")
+	cmd.Env = []string{"HOME=" + home, "PATH=" + os.Getenv("PATH")}
+	out, err := cmd.CombinedOutput()
+	if err == nil {
+		t.Fatalf("expected non-zero exit for -lang zz, got output:\n%s", out)
+	}
+	if !strings.Contains(string(out), "invalid language") {
+		t.Errorf("expected invalid language message, got:\n%s", out)
 	}
 }

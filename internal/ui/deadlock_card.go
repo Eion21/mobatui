@@ -5,6 +5,8 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
+
+	"github.com/Eion21/mobatui/internal/i18n"
 )
 
 // dlTimingCost keeps the same purchase cue on the card and in the footer.
@@ -13,14 +15,14 @@ func (d detailView) dlTimingCost(c cardItem) string {
 	if seconds := c.dlMinuteOf(); seconds > 0 {
 		minute = fmt.Sprintf("~%d min", seconds/60)
 	}
-	cost := "coste —"
+	cost := i18n.Pick("coste —", "cost —")
 	if info, ok := d.session.ItemMeta[c.item.ID]; ok && info.Cost > 0 {
 		if c.kind == kindUpgrade {
 			if base, ok := d.session.ItemMeta[c.baseID]; ok && base.Cost > 0 && info.Cost > base.Cost {
-				cost = fmt.Sprintf("+%d almas", info.Cost-base.Cost)
+				cost = i18n.Pickf("+%d almas", "+%d souls", info.Cost-base.Cost)
 			}
 		} else {
-			cost = fmt.Sprintf("%d almas", info.Cost)
+			cost = i18n.Pickf("%d almas", "%d souls", info.Cost)
 		}
 	}
 	return minute + " · " + cost
@@ -31,16 +33,16 @@ func (d detailView) dlTimingCost(c cardItem) string {
 func (d detailView) dlRelation(c cardItem) string {
 	relation := ""
 	if c.kind == kindUpgrade {
-		relation = "↑ Mejora de " + c.baseName
+		relation = i18n.Pick("↑ Mejora de ", "↑ Upgrade of ") + c.baseName
 	}
 	// Build híbrida: la segunda línea de relación lleva la etiqueta
 	// corta (confianza o función situacional), no una explicación.
 	if c.hybrid {
 		switch c.hybridSection {
 		case SectionSituationals:
-			relation = "[" + c.hybridReason + "]"
+			relation = "[" + localizeSituationalFn(c.hybridReason) + "]"
 		case SectionExtensions:
-			relation = "ampliación · " + ConfidenceWord(c.hybridConf)
+			relation = i18n.Pick("ampliación · ", "extension · ") + ConfidenceWord(c.hybridConf)
 		default:
 			if c.kind == kindUpgrade {
 				relation = "↑ " + c.baseName + " · " + ConfidenceWord(c.hybridConf)
@@ -114,11 +116,11 @@ func (d detailView) dlSelectionLine(c cardItem) string {
 	width := max(24, d.width-10)
 	heading := "▸ " + d.session.ItemName(c.item.ID)
 	if c.step > 0 {
-		heading = fmt.Sprintf("▸ Paso %d · %s", c.step, d.session.ItemName(c.item.ID))
+		heading = i18n.Pickf("▸ Paso %d · %s", "▸ Step %d · %s", c.step, d.session.ItemName(c.item.ID))
 	}
 	context := d.dlTimingCost(c)
 	if c.kind == kindUpgrade {
-		context += " · Mejora " + c.baseName
+		context += i18n.Pick(" · Mejora ", " · Upgrades ") + c.baseName
 	}
 	return stKeyName.Render(truncate(heading, width)) + "\n" + stValue.Render(truncate(context, width))
 }

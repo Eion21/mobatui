@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/Eion21/mobatui/internal/cache"
+	"github.com/Eion21/mobatui/internal/i18n"
 	"github.com/Eion21/mobatui/internal/lolitems"
 	"github.com/Eion21/mobatui/internal/staticdata"
 )
@@ -43,6 +44,26 @@ var Shards = map[int]string{
 	5005: "Velocidad de ataque",
 	5007: "Aceleración de habilidades",
 	5008: "Fuerza adaptativa",
+}
+
+// ShardsEN holds English names for LoL stat shards.
+var ShardsEN = map[int]string{
+	5001: "Health",
+	5002: "Armor",
+	5003: "Magic Resist",
+	5005: "Attack Speed",
+	5007: "Ability Haste",
+	5008: "Adaptive Force",
+}
+
+// ShardName returns the localized name of a stat shard.
+func ShardName(id int) (string, bool) {
+	if i18n.IsEN() {
+		n, ok := ShardsEN[id]
+		return n, ok
+	}
+	n, ok := Shards[id]
+	return n, ok
 }
 
 // Client carga datos estáticos con caché y respaldo local.

@@ -5,6 +5,8 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/Eion21/mobatui/internal/i18n"
 )
 
 // RouteStep son los datos de la ruta de compra que consume la UI (uno
@@ -150,11 +152,11 @@ const (
 func (r routeReason) short() string {
 	switch r {
 	case routeReasonNoSample:
-		return "sin muestra de compras suficiente"
+		return i18n.Pick("sin muestra de compras suficiente", "insufficient purchase sample")
 	case routeReasonSource:
-		return "fuente no disponible"
+		return i18n.Pick("fuente no disponible", "source unavailable")
 	case routeReasonUnknown:
-		return "héroe fuera del catálogo"
+		return i18n.Pick("héroe fuera del catálogo", "hero not in catalog")
 	default:
 		return ""
 	}
@@ -165,7 +167,8 @@ func classifyRunsError(err error) routeReason {
 	if err == nil {
 		return routeReasonNone
 	}
-	if strings.Contains(err.Error(), "desconocido") {
+	low := strings.ToLower(err.Error())
+	if strings.Contains(low, "desconocido") || strings.Contains(low, "unknown") {
 		return routeReasonUnknown
 	}
 	return routeReasonSource

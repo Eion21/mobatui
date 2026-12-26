@@ -12,13 +12,16 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/Eion21/mobatui/internal/cache"
+	"github.com/Eion21/mobatui/internal/config"
 	"github.com/Eion21/mobatui/internal/ddragon"
 	"github.com/Eion21/mobatui/internal/deadlock"
+	"github.com/Eion21/mobatui/internal/i18n"
 	"github.com/Eion21/mobatui/internal/lolalytics"
 	"github.com/Eion21/mobatui/internal/model"
 	"github.com/Eion21/mobatui/internal/staticdata"
@@ -27,6 +30,29 @@ import (
 	"github.com/Eion21/mobatui/internal/updatecheck"
 	"github.com/Eion21/mobatui/internal/version"
 )
+
+// peekLangFlag extracts -lang / --lang before flag.Parse so flag
+// descriptions and --help render in the requested language.
+func peekLangFlag(args []string) string {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			break
+		}
+		switch {
+		case strings.HasPrefix(a, "--lang="):
+			return strings.TrimPrefix(a, "--lang=")
+		case strings.HasPrefix(a, "-lang="):
+			return strings.TrimPrefix(a, "-lang=")
+		case a == "--lang" || a == "-lang":
+			if i+1 < len(args) {
+				return args[i+1]
+			}
+			return ""
+		}
+	}
+	return ""
+}
 
 // defaultDataDir resuelve la caché runtime fuera del directorio de
 // trabajo. Un binario instalado con `go install` no corre en el repo, así
@@ -55,30 +81,58 @@ func defaultFixtureDir(sub string) string {
 }
 
 func main() {
+	cfgLang := config.Load().Lang
+	if l, err := i18n.Resolve(peekLangFlag(os.Args[1:]), cfgLang, os.Getenv); err == nil {
+		i18n.Set(l)
+	} else {
+		// Invalid -lang values are reported cleanly after flag.Parse,
+		// while help output defaults to environment/config language.
+		i18n.Set(i18n.Detect(os.Getenv))
+	}
+
 	var (
-		dataDir       = flag.String("data", defaultDataDir(), "directorio de caché runtime")
-		uggDir        = flag.String("ugg", defaultFixtureDir("ugg"), "directorio de datos/dumps de u.gg")
-		deadlockDir   = flag.String("deadlock", defaultFixtureDir(filepath.Join("deadlock", "builds")), "directorio de builds de Deadlock")
-		locale        = flag.String("locale", "es_ES", "idioma de Data Dragon")
-		offline       = flag.Bool("offline", false, "no acceder a la red: solo caché y fixtures")
-		refresh       = flag.Bool("refresh", false, "invalidar la caché estática antes de arrancar")
-		showVersion   = flag.Bool("version", false, "mostrar la versión y salir")
-		noUpdateCheck = flag.Bool("no-update-check", false, "no comprobar si hay una versión nueva")
+		dataDir       = flag.String("data", defaultDataDir(), i18n.Pick("directorio de caché runtime", "runtime cache directory"))
+		uggDir        = flag.String("ugg", defaultFixtureDir("ugg"), i18n.Pick("directorio de datos/dumps de u.gg", "u.gg data/dumps directory"))
+		deadlockDir   = flag.String("deadlock", defaultFixtureDir(filepath.Join("deadlock", "builds")), i18n.Pick("directorio de builds de Deadlock", "Deadlock builds directory"))
+		langFlag      = flag.String("lang", "", i18n.Pick("idioma de la interfaz: en, es o auto", "UI language: en, es, or auto"))
+		locale        = flag.String("locale", "", i18n.Pick("idioma de Data Dragon (vacío = según -lang)", "Data Dragon locale (empty = match -lang)"))
+		offline       = flag.Bool("offline", false, i18n.Pick("no acceder a la red: solo caché y fixtures", "offline mode: cache and fixtures only"))
+		refresh       = flag.Bool("refresh", false, i18n.Pick("invalidar la caché estática antes de arrancar", "invalidate static cache before starting"))
+		showVersion   = flag.Bool("version", false, i18n.Pick("mostrar la versión y salir", "print version and exit"))
+		noUpdateCheck = flag.Bool("no-update-check", false, i18n.Pick("no comprobar si hay una versión nueva", "skip checking GitHub for updates"))
 	)
 	// Añade la versión al texto de --help y acepta -version además de
 	// --version (flag ya trata ambos guiones por igual).
 	flag.Usage = func() {
-		fmt.Fprintf(flag.CommandLine.Output(), "%s — builds y estadísticas de MOBA en la terminal\n\n", version.Get().Line())
-		fmt.Fprintf(flag.CommandLine.Output(), "Uso:\n  mobatui [opciones]\n\nOpciones:\n")
+		fmt.Fprint(flag.CommandLine.Output(), i18n.Pickf(
+			"%s — builds y estadísticas de MOBA en la terminal\n\n",
+			"%s — MOBA builds and stats in your terminal\n\n",
+			version.Get().Line(),
+		))
+		fmt.Fprint(flag.CommandLine.Output(), i18n.Pick(
+			"Uso:\n  mobatui [opciones]\n\nOpciones:\n",
+			"Usage:\n  mobatui [options]\n\nOptions:\n",
+		))
 		flag.PrintDefaults()
 	}
 	flag.Parse()
+
+	lang, err := i18n.Resolve(*langFlag, cfgLang, os.Getenv)
+	if err != nil {
+		fatal(err)
+	}
+	i18n.Set(lang)
 
 	// La versión se resuelve y se imprime ANTES de crear la caché, cargar
 	// datos o arrancar la TUI: no debe tocar la red ni el disco.
 	if *showVersion {
 		fmt.Print(version.Get().Verbose())
 		return
+	}
+
+	effectiveLocale := strings.TrimSpace(*locale)
+	if effectiveLocale == "" {
+		effectiveLocale = i18n.DefaultDataDragonLocale(lang)
 	}
 
 	cacheDir := filepath.Join(*dataDir, "cache")
@@ -98,7 +152,7 @@ func main() {
 	// Cloudflare), con fixtures de u.gg como respaldo.
 	deadlockAPI := deadlock.NewAPI(c, "testdata/deadlock")
 	lolClient := lolalytics.New(c)
-	ddClient := ddragon.New(c, "testdata/ddragon", *locale)
+	ddClient := ddragon.New(c, "testdata/ddragon", effectiveLocale)
 
 	// Ruta de compra de Deadlock: el adaptador vive en main y responde
 	// al RunsLoader de la UI bajo demanda.
@@ -190,7 +244,7 @@ type deadlockRuns struct{ api *deadlock.APIClient }
 func (r deadlockRuns) LoadRuns(champKey string) ([]ui.RouteStep, error) {
 	id := r.api.HeroID(champKey)
 	if id == 0 {
-		return nil, fmt.Errorf("héroe desconocido: %s", champKey)
+		return nil, fmt.Errorf("%s", i18n.Pickf("héroe desconocido: %s", "unknown hero: %s", champKey))
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
@@ -230,7 +284,7 @@ func (r deadlockRuns) LoadRuns(champKey string) ([]ui.RouteStep, error) {
 func (r deadlockRuns) LoadHybrid(champKey string) (*ui.HybridBuildView, error) {
 	id := r.api.HeroID(champKey)
 	if id == 0 {
-		return nil, fmt.Errorf("héroe desconocido: %s", champKey)
+		return nil, fmt.Errorf("%s", i18n.Pickf("héroe desconocido: %s", "unknown hero: %s", champKey))
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
