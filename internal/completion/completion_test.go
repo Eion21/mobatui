@@ -30,7 +30,7 @@ func TestGenerateAllShells(t *testing.T) {
 		if !strings.Contains(script, "compare") || !strings.Contains(script, "itemset") {
 			t.Errorf("script for %q missing new subcommands/flags", tc.shell)
 		}
-		for _, flag := range []string{"aram", "tier", "diamond+", "vs"} {
+		for _, flag := range []string{"aram", "tier", "diamond+", "vs", "live", "builds", "leaderboard", "player", "limit", "search"} {
 			if !strings.Contains(script, flag) {
 				t.Errorf("script for %q missing %q completion", tc.shell, flag)
 			}

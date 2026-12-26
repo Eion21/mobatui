@@ -29,6 +29,7 @@ import (
 	"github.com/Eion21/mobatui/internal/i18n"
 	"github.com/Eion21/mobatui/internal/lolalytics"
 	"github.com/Eion21/mobatui/internal/model"
+	"github.com/Eion21/mobatui/internal/procmon"
 	"github.com/Eion21/mobatui/internal/staticdata"
 	"github.com/Eion21/mobatui/internal/ugg"
 	"github.com/Eion21/mobatui/internal/ui"
@@ -71,6 +72,8 @@ func reorderArgs(args []string) []string {
 		"out":      true,
 		"tier":     true,
 		"vs":       true,
+		"limit":    true,
+		"search":   true,
 	}
 	boolFlags := map[string]bool{
 		"offline":         true,
@@ -185,6 +188,8 @@ func main() {
 		aramMode      = flag.Bool("aram", false, i18n.Pick("modo ARAM de League of Legends", "League of Legends ARAM mode"))
 		tierFlag      = flag.String("tier", "", i18n.Pick("rango de Elo en LoL: all, gold+, plat+, emerald+, diamond+, master+, challenger", "LoL Elo bracket: all, gold+, plat+, emerald+, diamond+, master+, challenger"))
 		vsFlag        = flag.String("vs", "", i18n.Pick("rival de LoL para build contra matchup (solo Ranked)", "LoL enemy champion for counter matchup build (Ranked only)"))
+		limitFlag     = flag.Int("limit", 10, i18n.Pick("máximo de resultados en builds/leaderboards de Deadlock", "max results for Deadlock builds/leaderboards"))
+		searchFlag    = flag.String("search", "", i18n.Pick("filtrar builds comunitarias de Deadlock por texto", "filter Deadlock community builds by text"))
 	)
 	// Añade la versión al texto de --help y acepta -version además de
 	// --version (flag ya trata ambos guiones por igual).
@@ -195,8 +200,8 @@ func main() {
 			version.Get().Line(),
 		))
 		fmt.Fprint(flag.CommandLine.Output(), i18n.Pick(
-			"Uso:\n  mobatui [opciones]\n  mobatui [opciones] <juego> [campeón/héroe] [rol]\n  mobatui [opciones] lol <campeón> [rol] vs <rival> [rol]\n  mobatui [opciones] compare <juego> <campeónA> [rolA] [vs] <campeónB> [rolB]\n  mobatui [opciones] item <juego> <ítem>\n  mobatui completion <bash|zsh|fish|powershell>\n\nEjemplos:\n  mobatui lol ahri\n  mobatui lol ahri --aram\n  mobatui lol ahri mid --tier diamond+\n  mobatui lol ahri mid vs yasuo\n  mobatui lol ahri --itemset --out ahri.json\n  mobatui lol ahri --md\n  mobatui compare lol ahri vs syndra\n  mobatui item lol zhonya\n  mobatui deadlock abrams --json\n  mobatui lol ahri --tui\n\nOpciones:\n",
-			"Usage:\n  mobatui [options]\n  mobatui [options] <game> [champion/hero] [role]\n  mobatui [options] lol <champion> [role] vs <enemy> [role]\n  mobatui [options] compare <game> <championA> [roleA] [vs] <championB> [roleB]\n  mobatui [options] item <game> <item>\n  mobatui completion <bash|zsh|fish|powershell>\n\nExamples:\n  mobatui lol ahri\n  mobatui lol ahri --aram\n  mobatui lol ahri mid --tier diamond+\n  mobatui lol ahri mid vs yasuo\n  mobatui lol ahri --itemset --out ahri.json\n  mobatui lol ahri --md\n  mobatui compare lol ahri vs syndra\n  mobatui item lol zhonya\n  mobatui deadlock abrams --json\n  mobatui lol ahri --tui\n\nOptions:\n",
+			"Uso:\n  mobatui [opciones]\n  mobatui [opciones] <juego> [campeón/héroe] [rol]\n  mobatui [opciones] lol <campeón> [rol] vs <rival> [rol]\n  mobatui [opciones] lol live\n  mobatui [opciones] deadlock builds <héroe> [--search <texto>] [--limit N]\n  mobatui [opciones] deadlock leaderboard [región] [héroe] [--limit N]\n  mobatui [opciones] deadlock player <steam_id|nombre>\n  mobatui [opciones] compare <juego> <campeónA> [rolA] [vs] <campeónB> [rolB]\n  mobatui [opciones] item <juego> <ítem>\n  mobatui completion <bash|zsh|fish|powershell>\n\nEjemplos:\n  mobatui lol ahri\n  mobatui lol ahri --aram\n  mobatui lol ahri mid --tier diamond+\n  mobatui lol ahri mid vs yasuo\n  mobatui lol live\n  mobatui lol ahri --itemset --out ahri.json\n  mobatui lol ahri --md\n  mobatui compare lol ahri vs syndra\n  mobatui item lol zhonya\n  mobatui deadlock abrams --json\n  mobatui deadlock builds abrams --limit 5\n  mobatui deadlock leaderboard na abrams\n  mobatui deadlock player 399289886\n  mobatui lol ahri --tui\n\nOpciones:\n",
+			"Usage:\n  mobatui [options]\n  mobatui [options] <game> [champion/hero] [role]\n  mobatui [options] lol <champion> [role] vs <enemy> [role]\n  mobatui [options] lol live\n  mobatui [options] deadlock builds <hero> [--search <text>] [--limit N]\n  mobatui [options] deadlock leaderboard [region] [hero] [--limit N]\n  mobatui [options] deadlock player <steam_id|name>\n  mobatui [options] compare <game> <championA> [roleA] [vs] <championB> [roleB]\n  mobatui [options] item <game> <item>\n  mobatui completion <bash|zsh|fish|powershell>\n\nExamples:\n  mobatui lol ahri\n  mobatui lol ahri --aram\n  mobatui lol ahri mid --tier diamond+\n  mobatui lol ahri mid vs yasuo\n  mobatui lol live\n  mobatui lol ahri --itemset --out ahri.json\n  mobatui lol ahri --md\n  mobatui compare lol ahri vs syndra\n  mobatui item lol zhonya\n  mobatui deadlock abrams --json\n  mobatui deadlock builds abrams --limit 5\n  mobatui deadlock leaderboard na abrams\n  mobatui deadlock player 399289886\n  mobatui lol ahri --tui\n\nOptions:\n",
 		))
 		flag.PrintDefaults()
 	}
@@ -275,14 +280,18 @@ func main() {
 	}
 
 	var (
-		subcmd     string
-		targetGame model.Game
-		champQuery string
-		targetRole model.Role
-		enemyQuery string
-		enemyRole  model.Role
-		isMatchup  bool
-		quickCLI   bool
+		subcmd        string
+		targetGame    model.Game
+		champQuery    string
+		targetRole    model.Role
+		enemyQuery    string
+		enemyRole     model.Role
+		isMatchup     bool
+		quickCLI      bool
+		lbRegion      deadlock.LeaderboardRegion
+		lbHeroQuery   string
+		dlBuildsQuery string
+		dlPlayerQuery string
 	)
 	if len(pos) > 0 {
 		switch pos[0] {
@@ -305,6 +314,109 @@ func main() {
 				)))
 			}
 		default:
+			if g, ok := ui.ParseGameArg(pos[0]); ok && len(pos) >= 2 {
+				verb := strings.ToLower(pos[1])
+				if g == model.GameLoL && verb == "live" {
+					if len(pos) > 2 {
+						fatal(errors.New(i18n.Pick(
+							"uso: mobatui lol live",
+							"usage: mobatui lol live",
+						)))
+					}
+					if *itemsetOut || *mdOut || *aramMode || parsedTier != "" || vsFlagVal != "" || *searchFlag != "" {
+						fatal(errors.New(i18n.Pick(
+							"lol live solo admite -json, -no-color, -out y -tui",
+							"lol live only supports -json, -no-color, -out, and -tui",
+						)))
+					}
+					subcmd = "lol-live"
+				} else if g == model.GameDeadlock {
+					switch verb {
+					case "builds", "build":
+						if len(pos) < 3 {
+							fatal(errors.New(i18n.Pick(
+								"uso: mobatui deadlock builds <héroe>",
+								"usage: mobatui deadlock builds <hero>",
+							)))
+						}
+						if *openTUI || *itemsetOut || *mdOut || *aramMode || parsedTier != "" || vsFlagVal != "" {
+							fatal(errors.New(i18n.Pick(
+								"deadlock builds solo admite -limit, -search, -json, -no-color y -out",
+								"deadlock builds only supports -limit, -search, -json, -no-color, and -out",
+							)))
+						}
+						if *limitFlag <= 0 {
+							fatal(errors.New(i18n.Pick(
+								"-limit debe ser mayor que 0",
+								"-limit must be greater than 0",
+							)))
+						}
+						subcmd = "dl-builds"
+						dlBuildsQuery = strings.TrimSpace(strings.Join(pos[2:], " "))
+					case "leaderboard", "lb":
+						if *itemsetOut || *mdOut || *aramMode || parsedTier != "" || vsFlagVal != "" || *searchFlag != "" {
+							fatal(errors.New(i18n.Pick(
+								"deadlock leaderboard solo admite -limit, -json, -no-color, -out y -tui",
+								"deadlock leaderboard only supports -limit, -json, -no-color, -out, and -tui",
+							)))
+						}
+						if *limitFlag <= 0 {
+							fatal(errors.New(i18n.Pick(
+								"-limit debe ser mayor que 0",
+								"-limit must be greater than 0",
+							)))
+						}
+						subcmd = "dl-leaderboard"
+						defaultReg := deadlock.RegionNAmerica
+						if saved := config.Load().DeadlockRegion; saved != "" {
+							if r, ok := deadlock.ParseRegion(saved); ok {
+								defaultReg = r
+							}
+						}
+						rest := pos[2:]
+						switch len(rest) {
+						case 0:
+							lbRegion = defaultReg
+						case 1:
+							if r, ok := deadlock.ParseRegion(rest[0]); ok {
+								lbRegion = r
+							} else {
+								lbRegion = defaultReg
+								lbHeroQuery = strings.TrimSpace(rest[0])
+							}
+						default:
+							r, ok := deadlock.ParseRegion(rest[0])
+							if !ok {
+								fatal(errors.New(i18n.Pickf(
+									"región inválida %q (usa: na, eu, asia, sa, oce)",
+									"invalid region %q (use: na, eu, asia, sa, oce)",
+									rest[0],
+								)))
+							}
+							lbRegion = r
+							lbHeroQuery = strings.TrimSpace(strings.Join(rest[1:], " "))
+						}
+					case "player", "profile":
+						if len(pos) < 3 {
+							fatal(errors.New(i18n.Pick(
+								"uso: mobatui deadlock player <steam_id|nombre>",
+								"usage: mobatui deadlock player <steam_id|name>",
+							)))
+						}
+						if *itemsetOut || *mdOut || *aramMode || parsedTier != "" || vsFlagVal != "" || *searchFlag != "" {
+							fatal(errors.New(i18n.Pick(
+								"deadlock player solo admite -json, -no-color, -out y -tui",
+								"deadlock player only supports -json, -no-color, -out, and -tui",
+							)))
+						}
+						subcmd = "dl-player"
+						dlPlayerQuery = strings.TrimSpace(strings.Join(pos[2:], " "))
+					}
+				}
+			}
+			if subcmd != "" {
+				break
+			}
 			targetGame, champQuery, targetRole, enemyQuery, enemyRole, isMatchup, err = ui.ResolveQuickMatchupTarget(pos)
 			if err != nil {
 				fatal(err)
@@ -435,10 +547,11 @@ func main() {
 	// al RunsLoader de la UI bajo demanda.
 	runsLoader := deadlockRuns{api: deadlockAPI}
 
+	isCLISubcmd := !*openTUI && (subcmd == "lol-live" || subcmd == "dl-builds" || subcmd == "dl-leaderboard" || subcmd == "dl-player")
 	loader := ui.Loader{
 		UggDir:      *uggDir,
 		DeadlockDir: *deadlockDir,
-		SkipArt:     quickCLI || subcmd == "compare" || subcmd == "item",
+		SkipArt:     quickCLI || subcmd == "compare" || subcmd == "item" || isCLISubcmd,
 		Providers: map[model.Game]staticdata.Provider{
 			model.GameLoL:      ddClient,
 			model.GameDeadlock: deadlockAPI,
@@ -545,6 +658,251 @@ func main() {
 		RunsLoaders: map[model.Game]ui.RunsLoader{
 			model.GameDeadlock: runsLoader,
 		},
+		LoLLiveFetcher:              procmon.NewLiveClient().FetchSnapshot,
+		DeadlockBuildsLoader:        deadlockAPI.FetchCommunityBuilds,
+		DeadlockLeaderboardLoader:   deadlockAPI.FetchLeaderboard,
+		DeadlockPlayerSearchLoader:  deadlockAPI.SearchPlayers,
+		DeadlockPlayerProfileLoader: deadlockAPI.FetchPlayerProfile,
+	}
+
+	resolveDLHero := func(query string) (staticdata.HeroInfo, error) {
+		heroes, err := deadlockAPI.Heroes()
+		if err != nil {
+			return staticdata.HeroInfo{}, err
+		}
+		key, info, matches := ui.ResolveHeroFromCatalog(heroes, query)
+		if len(matches) > 1 {
+			limit := min(6, len(matches))
+			names := make([]string, 0, limit)
+			for _, m := range matches[:limit] {
+				names = append(names, m.Name)
+			}
+			return staticdata.HeroInfo{}, fmt.Errorf("%s", i18n.Pickf(
+				"%q coincide con varios héroes: %s",
+				"%q matches multiple heroes: %s",
+				query, strings.Join(names, ", "),
+			))
+		}
+		if key == "" || info.ID <= 0 {
+			return staticdata.HeroInfo{}, fmt.Errorf("%s", i18n.Pickf(
+				"no se encontró el héroe %q en Deadlock",
+				"hero %q not found in Deadlock",
+				query,
+			))
+		}
+		return info, nil
+	}
+
+	if subcmd == "lol-live" && !*openTUI {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		snap, err := procmon.NewLiveClient().FetchSnapshot(ctx)
+		cancel()
+		if err != nil {
+			fatal(fmt.Errorf("%s", i18n.Pickf(
+				"no se pudo leer la partida en vivo de LoL (127.0.0.1:2999): %v",
+				"could not read live LoL match (127.0.0.1:2999): %v",
+				err,
+			)))
+		}
+		champKey := snap.Active.ChampionKey
+		if champKey == "" {
+			champKey = snap.Active.ChampionName
+		}
+		opts := ui.LoLQueryOptions{Queue: model.QueueRanked, Tier: model.TierEmeraldPlus}
+		role := snap.ActiveRole()
+		if snap.IsARAM() {
+			opts.Queue = model.QueueARAM
+			role = ""
+		}
+		var (
+			s        *ui.Session
+			champ    *ui.ChampEntry
+			b        *model.CleanBuild
+			warnings []string
+		)
+		if champKey != "" {
+			loaded, err := ui.LoadTargetedSessionWithOptions(model.GameLoL, []ui.QuickQuery{{Query: champKey, Role: role}}, opts, loader)
+			if err != nil {
+				warnings = append(warnings, i18n.Pickf("no se pudo cargar la build: %v", "could not load build data: %v", err))
+			} else {
+				s = loaded
+				champ, b, err = ui.ResolveQuickBuild(s, champKey, role)
+				if err != nil {
+					warnings = append(warnings, i18n.Pickf("sin ruta recomendada: %v", "no recommended route: %v", err))
+					b = nil
+				}
+			}
+		}
+		rep := ui.BuildQuickLiveReport(s, champ, b, snap)
+		rep.Warnings = append(rep.Warnings, warnings...)
+		if *jsonOut {
+			raw, err := json.MarshalIndent(rep, "", "  ")
+			if err != nil {
+				fatal(err)
+			}
+			if err := writeCLIOutput(*outFile, append(raw, '\n')); err != nil {
+				fatal(err)
+			}
+			return
+		}
+		useColor := *outFile == "" && !*noColor && os.Getenv("NO_COLOR") == "" && isTerminal(os.Stdout)
+		if err := writeCLIOutput(*outFile, []byte(ui.FormatQuickLiveText(rep, useColor))); err != nil {
+			fatal(err)
+		}
+		return
+	}
+
+	if subcmd == "dl-builds" {
+		info, err := resolveDLHero(dlBuildsQuery)
+		if err != nil {
+			fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		builds, err := deadlockAPI.FetchCommunityBuilds(ctx, info.ID, *searchFlag, *limitFlag)
+		cancel()
+		if err != nil {
+			fatal(err)
+		}
+		if *jsonOut {
+			payload := struct {
+				Hero   string                    `json:"hero"`
+				HeroID int                       `json:"hero_id"`
+				Search string                    `json:"search,omitempty"`
+				Count  int                       `json:"count"`
+				Builds []deadlock.CommunityBuild `json:"builds"`
+			}{
+				Hero:   info.Name,
+				HeroID: info.ID,
+				Search: *searchFlag,
+				Count:  len(builds),
+				Builds: builds,
+			}
+			raw, err := json.MarshalIndent(payload, "", "  ")
+			if err != nil {
+				fatal(err)
+			}
+			if err := writeCLIOutput(*outFile, append(raw, '\n')); err != nil {
+				fatal(err)
+			}
+			return
+		}
+		useColor := *outFile == "" && !*noColor && os.Getenv("NO_COLOR") == "" && isTerminal(os.Stdout)
+		if err := writeCLIOutput(*outFile, []byte(ui.FormatCommunityBuildsText(info.Name, builds, useColor))); err != nil {
+			fatal(err)
+		}
+		return
+	}
+
+	if subcmd == "dl-leaderboard" && !*openTUI {
+		var (
+			heroID   int
+			heroName string
+		)
+		if lbHeroQuery != "" {
+			info, err := resolveDLHero(lbHeroQuery)
+			if err != nil {
+				fatal(err)
+			}
+			heroID = info.ID
+			heroName = info.Name
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		entries, err := deadlockAPI.FetchLeaderboard(ctx, lbRegion, heroID)
+		cancel()
+		if err != nil {
+			fatal(err)
+		}
+		if *limitFlag > 0 && *limitFlag < len(entries) {
+			entries = entries[:*limitFlag]
+		}
+		if *jsonOut {
+			payload := struct {
+				Region  deadlock.LeaderboardRegion  `json:"region"`
+				Hero    string                      `json:"hero,omitempty"`
+				HeroID  int                         `json:"hero_id,omitempty"`
+				Count   int                         `json:"count"`
+				Entries []deadlock.LeaderboardEntry `json:"entries"`
+			}{
+				Region:  lbRegion,
+				Hero:    heroName,
+				HeroID:  heroID,
+				Count:   len(entries),
+				Entries: entries,
+			}
+			raw, err := json.MarshalIndent(payload, "", "  ")
+			if err != nil {
+				fatal(err)
+			}
+			if err := writeCLIOutput(*outFile, append(raw, '\n')); err != nil {
+				fatal(err)
+			}
+			return
+		}
+		useColor := *outFile == "" && !*noColor && os.Getenv("NO_COLOR") == "" && isTerminal(os.Stdout)
+		if err := writeCLIOutput(*outFile, []byte(ui.FormatLeaderboardText(lbRegion, heroName, entries, *limitFlag, useColor))); err != nil {
+			fatal(err)
+		}
+		return
+	}
+
+	if subcmd == "dl-player" && !*openTUI {
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		accountID, ok := deadlock.ParseSteamAccountID(dlPlayerQuery)
+		if !ok {
+			profiles, err := deadlockAPI.SearchPlayers(ctx, dlPlayerQuery, 10)
+			if err != nil {
+				fatal(err)
+			}
+			if len(profiles) == 0 {
+				fatal(fmt.Errorf("%s", i18n.Pickf(
+					"no se encontró el jugador %q en Deadlock",
+					"player %q not found in Deadlock",
+					dlPlayerQuery,
+				)))
+			}
+			var exact []deadlock.SteamProfile
+			for _, pr := range profiles {
+				if strings.EqualFold(pr.PersonaName, dlPlayerQuery) {
+					exact = append(exact, pr)
+				}
+			}
+			switch {
+			case len(exact) == 1:
+				accountID = exact[0].AccountID
+			case len(profiles) == 1:
+				accountID = profiles[0].AccountID
+			default:
+				fmt.Fprintln(os.Stderr, i18n.Pickf(
+					"mobatui: %q coincide con varios jugadores (usa el SteamID3):",
+					"mobatui: %q matches multiple players (use the SteamID3):",
+					dlPlayerQuery,
+				))
+				for _, pr := range profiles {
+					fmt.Fprintf(os.Stderr, "  %s  [%d]\n", pr.PersonaName, pr.AccountID)
+				}
+				os.Exit(1)
+			}
+		}
+		prof, err := deadlockAPI.FetchPlayerProfile(ctx, accountID)
+		if err != nil {
+			fatal(err)
+		}
+		if *jsonOut {
+			raw, err := json.MarshalIndent(prof, "", "  ")
+			if err != nil {
+				fatal(err)
+			}
+			if err := writeCLIOutput(*outFile, append(raw, '\n')); err != nil {
+				fatal(err)
+			}
+			return
+		}
+		useColor := *outFile == "" && !*noColor && os.Getenv("NO_COLOR") == "" && isTerminal(os.Stdout)
+		if err := writeCLIOutput(*outFile, []byte(ui.FormatPlayerProfileText(prof, useColor))); err != nil {
+			fatal(err)
+		}
+		return
 	}
 
 	if subcmd == "compare" {
@@ -735,6 +1093,17 @@ func main() {
 	}
 	if isMatchup && enemyQuery != "" {
 		app = app.WithStartMatchup(enemyQuery, enemyRole)
+	}
+	switch subcmd {
+	case "lol-live":
+		app = app.WithStartTarget(model.GameLoL, "", "").WithStartLiveHUD()
+	case "dl-leaderboard":
+		if lbHeroQuery != "" {
+			app = app.WithStartTarget(model.GameDeadlock, "", "")
+		}
+		app = app.WithStartLeaderboard(lbRegion, lbHeroQuery)
+	case "dl-player":
+		app = app.WithStartPlayer(dlPlayerQuery)
 	}
 	p := tea.NewProgram(app,
 		tea.WithAltScreen(),

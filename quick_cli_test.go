@@ -37,6 +37,10 @@ func TestReorderArgs(t *testing.T) {
 			in:   []string{"lol", "ahri", "mid", "--aram", "--tier", "diamond+", "--vs", "yasuo"},
 			want: []string{"--aram", "--tier", "diamond+", "--vs", "yasuo", "lol", "ahri", "mid"},
 		},
+		{
+			in:   []string{"deadlock", "builds", "abrams", "--limit", "5", "--search", "bruiser"},
+			want: []string{"--limit", "5", "--search", "bruiser", "deadlock", "builds", "abrams"},
+		},
 	}
 	for _, tc := range tests {
 		got := reorderArgs(tc.in)
@@ -144,6 +148,11 @@ func TestQuickCLIBinaryOffline(t *testing.T) {
 		{"deadlock", "abrams", "--tier", "gold+", "--offline"},
 		{"deadlock", "abrams", "vs", "bebop", "--offline"},
 		{"--vs", "yasuo", "--offline"},
+		{"lol", "live", "--offline", "--lang", "en"},
+		{"deadlock", "builds", "abrams", "--offline", "--lang", "en"},
+		{"deadlock", "leaderboard", "na", "--offline", "--lang", "en"},
+		{"deadlock", "leaderboard", "mars", "abrams", "--offline", "--lang", "en"},
+		{"deadlock", "player", "399289886", "--offline", "--lang", "en"},
 	} {
 		out, err := run(args...)
 		if err == nil {

@@ -152,12 +152,16 @@ mobatui lol "lee sin" jungle               # Nombre con espacio y rol explícito
 mobatui lol ahri --aram                    # Build de ARAM (Abismo de los Lamentos, mapa 12 al exportar Item Set)
 mobatui lol ahri mid --tier diamond+       # Filtrar por Elo (all, gold+, plat+, emerald+, diamond+, master+, challenger)
 mobatui lol ahri mid vs yasuo              # Build contra rival dedicada con diff frente a la estándar (o --vs yasuo)
+mobatui lol live                           # HUD en vivo desde la API local 127.0.0.1:2999 (--json / --tui)
 mobatui lol ahri --itemset --out ahri.json # Exporta el JSON oficial de Item Set de LoL
 mobatui lol ahri --md                      # Resumen en Markdown listo para Discord/notas
 mobatui compare lol ahri vs syndra         # Comparación lado a lado (admite --json / --out)
 mobatui item lol zhonya                    # Búsqueda inversa: qué campeones usan un ítem
 mobatui completion zsh                     # Script de autocompletado (bash, zsh, fish, powershell)
 mobatui deadlock abrams --json             # Reporte JSON estructurado de la build
+mobatui deadlock builds abrams --limit 5   # Builds comunitarias desde deadlock-api.com (admite --search)
+mobatui deadlock leaderboard na abrams     # Leaderboard regional/héroe (na, eu, asia, sa, oce; alias: lb)
+mobatui deadlock player 399289886          # Perfil de jugador por SteamID3/SteamID64 o nombre
 mobatui lol --json                         # Lista JSON ordenada por cota inferior de Wilson
 mobatui lol                                # Abre la TUI directo en la lista de LoL
 mobatui --aram                             # Abre la TUI directo en modo ARAM de LoL
@@ -174,11 +178,13 @@ Los flags funcionan tanto antes como después de los argumentos posicionales.
 | `-aram` | `false` | Usa el modo ARAM de League of Legends (nunca cae a fixtures de la Grieta) |
 | `-tier` | `""` (`emerald+`) | Rango de Elo en LoL: `all`, `gold+`, `plat+`, `emerald+`, `diamond+`, `master+`, `challenger` |
 | `-vs` | `""` | Rival para build contra matchup de LoL Ranked (alternativa al `vs` posicional) |
-| `-json` | `false` | Imprime la salida rápida, `compare` o `item` en formato JSON |
+| `-limit` | `10` | Máximo de filas para `deadlock builds` / `deadlock leaderboard` |
+| `-search` | `""` | Filtrar `deadlock builds` por nombre |
+| `-json` | `false` | Imprime la salida rápida, `compare`, `item`, `live` o comunidad en formato JSON |
 | `-itemset` | `false` | Exporta una build de LoL como JSON oficial de Item Set |
 | `-md` | `false` | Imprime un resumen de la build en formato Markdown limpio |
 | `-out` | `""` | Escribe la salida CLI de forma atómica en un archivo |
-| `-tui` | `false` | Abre directamente la TUI interactiva en el juego/campeón indicado |
+| `-tui` | `false` | Abre directamente la TUI interactiva en el juego/campeón/pantalla indicada |
 | `-no-color` | `false` | Desactiva colores ANSI en modo CLI rápido (también respeta `NO_COLOR` y salidas no-TTY) |
 | `-data` | `~/.cache/mobatui` | Directorio para la caché en tiempo de ejecución |
 | `-offline` | `false` | Modo sin red: usa únicamente caché local y fixtures (también desactiva el aviso de versión) |
@@ -193,18 +199,19 @@ Los flags funcionan tanto antes como después de los argumentos posicionales.
 
 | Tecla | Acción |
 | --- | --- |
-| `ctrl+k` | **Paleta de acciones** — busca y ejecuta cualquier acción de la pantalla actual (incluye `SR`/`ARAM`, rangos de Elo y builds contra rival) |
+| `ctrl+k` | **Paleta de acciones** — busca y ejecuta cualquier acción (incluye `SR`/`ARAM`, rangos de Elo, builds contra rival, HUD en vivo, Leaderboards y Perfil) |
 | `1` / `2`, `←` `→` | Seleccionar juego (`1` League of Legends, `2` Deadlock) |
-| `enter` | Abrir héroe/campeón, detalle del ítem seleccionado o saltar al rival/aliado desde Matchups |
+| `enter` | Abrir héroe/campeón, detalle del ítem o saltar desde Matchups / Leaderboard / Perfil |
 | `escribir` | Filtrar la lista de héroes/campeones en tiempo real |
-| `0`-`5` / `[` `]` | Filtrar la lista de LoL Ranked por rol (`TODOS`, `TOP`, `JG`, `MID`, `ADC`, `SUP`) — píldoras clicables junto a `SR`/`ARAM` y Elo |
+| `0`-`5` / `[` `]` | Filtrar la lista de LoL Ranked por rol (`TODOS`, `TOP`, `JG`, `MID`, `ADC`, `SUP`) — píldoras clicables junto a `SR`/`ARAM`, Elo, `● HUD`, `🏆 Top` y `👤 Perfil` |
 | `*` / `f` / `ctrl+f` | Marcar favorito (`*` en lista, `f`/`*` en detalle) / mostrar solo favoritos (`ctrl+f` o clic en `★` en lista) |
-| `b` | Cargar build contra rival en LoL Ranked (usa el rival seleccionado en `Match.` o abre el selector filtrable) |
+| `b` | LoL Ranked build contra rival / Deadlock abrir pestaña `Comunidad` |
+| `L` / `P` | LoL **HUD en vivo** (`L` en selector/detalle) · Deadlock **Leaderboard** (`L`) y **Perfil de jugador** (`P`) |
 | `=` / `c` | Comparación lado a lado (`=` en lista, `c` en detalle; dentro: `r`/`R` rol izq, `[`/`]` rol der, `x` intercambiar, `y` copiar) |
 | `:` / `w` | Búsqueda inversa de ítem — quién lo usa (`:` en lista, `w` dentro del popup de ítem) |
 | `y` / `e` | Copiar build en Markdown (`y`, incluye ajustes vs rival) / exportar Item Set de LoL (mapa 11 o 12 en ARAM) o JSON de Deadlock (`e`) |
-| `tab` | Cambiar criterio de orden en la lista / cambiar pestaña en detalle / cambiar ítem coincidente en búsqueda |
-| `1`-`7` | Saltar directamente a una pestaña (LoL: `Ítems`, `Ruta`, `Alt.`, `Resumen`, `Runas`, `Habil.`, `Match.`; Deadlock: `Ítems`, `Resumen`, `Matchups`, `Habilidades`) |
+| `tab` | Cambiar criterio de orden en la lista / cambiar pestaña en detalle o perfil / cambiar ítem coincidente en búsqueda |
+| `1`-`7` | Saltar directamente a una pestaña (LoL: `Ítems`, `Ruta`, `Alt.`, `Resumen`, `Runas`, `Habil.`, `Match.`; Deadlock: `Ítems`, `Resumen`, `Matchups`, `Habilidades`, `Comunidad`) |
 | `←↑↓→`, `hjkl` | Mover selección entre tarjetas o filas (también en columnas navegables de Matchups) |
 | `r` / `R` | Forzar recarga (o rotar rol adelante/atrás en vista de detalle) |
 | `u` | Plegar o desplegar tarjetas de mejora (Deadlock) |
