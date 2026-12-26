@@ -182,14 +182,17 @@ func (a App) paletteActions() []paletteAction {
 			{ID: "cycle_sort", Category: catFilt, Title: i18n.Pick("Cambiar orden de la lista", "Cycle sort order"), Shortcut: "tab", Desc: i18n.Pick("WR (Wilson) · Partidas · Nombre", "WR (Wilson) · Games · Name")},
 		}
 		if a.session != nil && a.session.Game == model.GameLoL {
-			acts = append(acts,
-				paletteAction{ID: "role_all", Category: catFilt, Title: i18n.Pick("Rol: Todos", "Role: All"), Shortcut: "0", Desc: i18n.Pick("Quitar filtro de carril", "Clear lane filter")},
-				paletteAction{ID: "role_top", Category: catFilt, Title: i18n.Pick("Filtrar por TOP", "Filter by TOP"), Shortcut: "1"},
-				paletteAction{ID: "role_jg", Category: catFilt, Title: i18n.Pick("Filtrar por JG", "Filter by JG"), Shortcut: "2"},
-				paletteAction{ID: "role_mid", Category: catFilt, Title: i18n.Pick("Filtrar por MID", "Filter by MID"), Shortcut: "3"},
-				paletteAction{ID: "role_bot", Category: catFilt, Title: i18n.Pick("Filtrar por ADC", "Filter by ADC"), Shortcut: "4"},
-				paletteAction{ID: "role_sup", Category: catFilt, Title: i18n.Pick("Filtrar por SUP", "Filter by SUP"), Shortcut: "5"},
-			)
+			if a.session.Queue.Effective() == model.QueueRanked {
+				acts = append(acts,
+					paletteAction{ID: "role_all", Category: catFilt, Title: i18n.Pick("Rol: Todos", "Role: All"), Shortcut: "0", Desc: i18n.Pick("Quitar filtro de carril", "Clear lane filter")},
+					paletteAction{ID: "role_top", Category: catFilt, Title: i18n.Pick("Filtrar por TOP", "Filter by TOP"), Shortcut: "1"},
+					paletteAction{ID: "role_jg", Category: catFilt, Title: i18n.Pick("Filtrar por JG", "Filter by JG"), Shortcut: "2"},
+					paletteAction{ID: "role_mid", Category: catFilt, Title: i18n.Pick("Filtrar por MID", "Filter by MID"), Shortcut: "3"},
+					paletteAction{ID: "role_bot", Category: catFilt, Title: i18n.Pick("Filtrar por ADC", "Filter by ADC"), Shortcut: "4"},
+					paletteAction{ID: "role_sup", Category: catFilt, Title: i18n.Pick("Filtrar por SUP", "Filter by SUP"), Shortcut: "5"},
+				)
+			}
+			acts = append(acts, lolModePaletteActions(a.session, catFilt)...)
 		}
 		acts = append(acts,
 			paletteAction{ID: "back_pick", Category: catNav, Title: i18n.Pick("Cambiar de juego", "Switch game"), Shortcut: "esc"},
@@ -197,13 +200,20 @@ func (a App) paletteActions() []paletteAction {
 		)
 		return acts
 	case screenDetail:
-		acts := []paletteAction{
-			{ID: "compare", Category: catBuild, Title: i18n.Pick("Comparar build…", "Compare build…"), Shortcut: "c", Desc: i18n.Pick("Elegir otro campeón/héroe para comparar", "Pick another champion/hero to compare")},
-			{ID: "copy_md", Category: catBuild, Title: i18n.Pick("Copiar build (Markdown)", "Copy build (Markdown)"), Shortcut: "y", Desc: i18n.Pick("Copiar resumen limpio al portapapeles", "Copy clean summary to clipboard")},
-			{ID: "export_build", Category: catBuild, Title: i18n.Pick("Exportar build (JSON)", "Export build (JSON)"), Shortcut: "e", Desc: i18n.Pick("Item Set oficial en LoL o JSON en Deadlock", "Official LoL Item Set or Deadlock JSON")},
-			{ID: "toggle_fav", Category: catFilt, Title: i18n.Pick("Marcar / quitar favorito", "Toggle favorite"), Shortcut: "f"},
-			{ID: "item_search", Category: catBuild, Title: i18n.Pick("¿Quién usa un ítem?", "Who builds an item?"), Shortcut: ":"},
+		acts := []paletteAction{}
+		if a.session != nil && a.session.Game == model.GameLoL && a.session.Queue.Effective() == model.QueueRanked {
+			acts = append(acts, paletteAction{ID: "counter_build", Category: catBuild, Title: i18n.Pick("Build contra rival…", "Counter build vs enemy…"), Shortcut: "b", Desc: i18n.Pick("Cargar ítems y runas contra un campeón", "Load items and runes against an enemy")})
+			if a.detail.matchupBuild != nil {
+				acts = append(acts, paletteAction{ID: "clear_matchup", Category: catBuild, Title: i18n.Pick("Volver a build general", "Back to standard build"), Shortcut: "esc"})
+			}
 		}
+		acts = append(acts,
+			paletteAction{ID: "compare", Category: catBuild, Title: i18n.Pick("Comparar build…", "Compare build…"), Shortcut: "c", Desc: i18n.Pick("Elegir otro campeón/héroe para comparar", "Pick another champion/hero to compare")},
+			paletteAction{ID: "copy_md", Category: catBuild, Title: i18n.Pick("Copiar build (Markdown)", "Copy build (Markdown)"), Shortcut: "y", Desc: i18n.Pick("Copiar resumen limpio al portapapeles", "Copy clean summary to clipboard")},
+			paletteAction{ID: "export_build", Category: catBuild, Title: i18n.Pick("Exportar build (JSON)", "Export build (JSON)"), Shortcut: "e", Desc: i18n.Pick("Item Set oficial en LoL o JSON en Deadlock", "Official LoL Item Set or Deadlock JSON")},
+			paletteAction{ID: "toggle_fav", Category: catFilt, Title: i18n.Pick("Marcar / quitar favorito", "Toggle favorite"), Shortcut: "f"},
+			paletteAction{ID: "item_search", Category: catBuild, Title: i18n.Pick("¿Quién usa un ítem?", "Who builds an item?"), Shortcut: ":"},
+		)
 		if a.detail.champ != nil && len(a.detail.champ.Roles) > 1 {
 			acts = append(acts, paletteAction{ID: "next_role", Category: catNav, Title: i18n.Pick("Siguiente rol", "Next role"), Shortcut: "r"})
 		}
@@ -211,10 +221,13 @@ func (a App) paletteActions() []paletteAction {
 		if a.session != nil && a.session.Game == model.GameDeadlock {
 			acts = append(acts, paletteAction{ID: "toggle_upgrades", Category: catFilt, Title: i18n.Pick("Plegar/desplegar mejoras", "Toggle upgrade cards"), Shortcut: "u"})
 		}
-		if a.session != nil && a.session.Game == model.GameLoL && a.detail.champ != nil {
-			if cb := a.detail.CurrentBuild(); cb != nil && cb.Role == model.RoleBottom {
-				acts = append(acts, paletteAction{ID: "toggle_mission", Category: catFilt, Title: i18n.Pick("Misión BOT (antes/después)", "BOT quest (pre/post)"), Shortcut: "M"})
+		if a.session != nil && a.session.Game == model.GameLoL {
+			if a.detail.champ != nil {
+				if cb := a.detail.CurrentBuild(); cb != nil && cb.Role == model.RoleBottom {
+					acts = append(acts, paletteAction{ID: "toggle_mission", Category: catFilt, Title: i18n.Pick("Misión BOT (antes/después)", "BOT quest (pre/post)"), Shortcut: "M"})
+				}
 			}
+			acts = append(acts, lolModePaletteActions(a.session, catFilt)...)
 		}
 		acts = append(acts,
 			paletteAction{ID: "back_list", Category: catNav, Title: i18n.Pick("Volver", "Back"), Shortcut: "esc"},
@@ -402,6 +415,57 @@ func (a App) execPaletteAction(id string) (App, tea.Cmd) {
 			a.screen = a.itemSearch.returnTo
 		}
 		return a, nil
+	case "counter_build":
+		if a.session != nil && a.session.Game == model.GameLoL && a.detail.champ != nil {
+			if a.session.Queue.Effective() == model.QueueARAM {
+				return a, toastCmd(i18n.Pick("Las builds contra rival son solo en Ranked", "Counter builds are Ranked-only"))
+			}
+			a.detail.enemyPicker.openWith(a.session, a.detail.champ.Key)
+			return a, nil
+		}
+	case "clear_matchup":
+		a.detail.clearMatchup()
+		a.detail.sync()
+		return a, toastCmd(i18n.Pick("Build general", "Standard build"))
+	case "toggle_queue":
+		nextQ := model.QueueARAM
+		if a.session != nil && a.session.Queue.Effective() == model.QueueARAM {
+			nextQ = model.QueueRanked
+		}
+		return a.switchLoLOptions(nextQ, a.lolTier)
+	case "tier_all":
+		return a.switchLoLOptions(a.lolQueue, model.TierAll)
+	case "tier_gold":
+		return a.switchLoLOptions(a.lolQueue, model.TierGoldPlus)
+	case "tier_plat":
+		return a.switchLoLOptions(a.lolQueue, model.TierPlatinumPlus)
+	case "tier_emerald":
+		return a.switchLoLOptions(a.lolQueue, model.TierEmeraldPlus)
+	case "tier_diamond":
+		return a.switchLoLOptions(a.lolQueue, model.TierDiamondPlus)
+	case "tier_master":
+		return a.switchLoLOptions(a.lolQueue, model.TierMasterPlus)
+	case "tier_challenger":
+		return a.switchLoLOptions(a.lolQueue, model.TierChallenger)
 	}
 	return a, nil
+}
+
+func lolModePaletteActions(s *Session, catFilt string) []paletteAction {
+	isARAM := s != nil && s.Queue.Effective() == model.QueueARAM
+	toggleTitle := i18n.Pick("Modo: cambiar a ARAM", "Mode: switch to ARAM")
+	if isARAM {
+		toggleTitle = i18n.Pick("Modo: cambiar a Ranked (SR)", "Mode: switch to Ranked (SR)")
+	}
+	acts := []paletteAction{
+		{ID: "toggle_queue", Category: catFilt, Title: toggleTitle, Desc: i18n.Pick("Cambiar entre Grieta del Invocador y ARAM", "Switch between Summoner's Rift and ARAM")},
+		{ID: "tier_all", Category: catFilt, Title: i18n.Pick("Rango: Todos", "Tier: All")},
+		{ID: "tier_gold", Category: catFilt, Title: i18n.Pick("Rango: Oro+", "Tier: Gold+")},
+		{ID: "tier_plat", Category: catFilt, Title: i18n.Pick("Rango: Platino+", "Tier: Platinum+")},
+		{ID: "tier_emerald", Category: catFilt, Title: i18n.Pick("Rango: Esmeralda+", "Tier: Emerald+")},
+		{ID: "tier_diamond", Category: catFilt, Title: i18n.Pick("Rango: Diamante+", "Tier: Diamond+")},
+		{ID: "tier_master", Category: catFilt, Title: i18n.Pick("Rango: Maestro+", "Tier: Master+")},
+		{ID: "tier_challenger", Category: catFilt, Title: i18n.Pick("Rango: Retador", "Tier: Challenger")},
+	}
+	return acts
 }

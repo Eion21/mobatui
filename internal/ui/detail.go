@@ -46,12 +46,17 @@ type detailView struct {
 	// derivado de su contenido. Lo comparten el render y la precarga.
 	runesMinW   int
 	runesMinKey string
-	vp           viewport.Model // contenido scrolleable
+	vp          viewport.Model // contenido scrolleable
 	// scrollAnchor es la tarjeta cuyo scroll ya se fijó: evita que el
 	// auto-scroll pisotee la rueda del ratón entre frames.
-	scrollAnchor int
-	favorite     bool
-	matchupIdx   int
+	scrollAnchor   int
+	favorite       bool
+	matchupIdx     int
+	matchupBuild   *model.CleanBuild
+	matchupLoading string
+	matchupLoadKey matchupCacheKey
+	matchupErr     string
+	enemyPicker    enemyPickerModel
 }
 
 func newDetailView(c *ChampEntry, s *Session) detailView {
@@ -265,11 +270,13 @@ func (d detailView) Update(msg tea.Msg) (detailView, tea.Cmd) {
 	case "r", "]":
 		d.roleIdx = (d.roleIdx + 1) % nRoles
 		d.matchupIdx = 0
+		d.clearMatchup()
 		d.clampSel()
 		d.vp.GotoTop()
 	case "R", "[":
 		d.roleIdx = (d.roleIdx - 1 + nRoles) % nRoles
 		d.matchupIdx = 0
+		d.clearMatchup()
 		d.clampSel()
 		d.vp.GotoTop()
 	case "tab":
@@ -380,9 +387,36 @@ func (d *detailView) clampSel() {
 	}
 }
 
-// CurrentBuild es el build del rol activo.
-func (d detailView) CurrentBuild() *model.CleanBuild {
+// baseBuild returns the standard (non-matchup) build for the active role.
+func (d detailView) baseBuild() *model.CleanBuild {
+	if d.champ == nil {
+		return nil
+	}
 	return d.champ.Build(d.roleIdx)
+}
+
+// CurrentBuild es el build activo (build contra rival si está cargada, o build base del rol).
+func (d detailView) CurrentBuild() *model.CleanBuild {
+	if d.matchupBuild != nil {
+		return d.matchupBuild
+	}
+	return d.baseBuild()
+}
+
+func (d *detailView) clearMatchup() {
+	d.matchupBuild = nil
+	d.matchupLoading = ""
+	d.matchupLoadKey = matchupCacheKey{}
+	d.matchupErr = ""
+}
+
+func (d *detailView) setMatchupBuild(b *model.CleanBuild) {
+	d.matchupBuild = b
+	d.matchupLoading = ""
+	d.matchupErr = ""
+	d.itemIdx = 0
+	d.scrollAnchor = -1
+	d.clampSel()
 }
 
 // cardKind distingue compra directa de mejora en la ruta de compra.
@@ -905,6 +939,13 @@ func (d detailView) rowScrollH() int {
 }
 
 func (d detailView) View() string {
+	if d.enemyPicker.open {
+		name := ""
+		if d.champ != nil {
+			name = d.champ.Name
+		}
+		return d.enemyPicker.View(d.width, d.height, name)
+	}
 	// El receptor es una copia: fijar aquí el ancho del viewport es
 	// seguro (no se fuga entre frames) y evita el ancho heredado.
 	d.vp.Width = max(24, d.width-4)
@@ -1002,26 +1043,72 @@ func (d detailView) activeSection() string {
 
 // headerBlock es la cabecera del detalle, con el retrato grande (modos
 // ASCII) como panel lateral cuando toca.
+func (d detailView) matchupBanner() string {
+	maxW := max(24, d.width-4)
+	if d.matchupLoading != "" {
+		return stValue.Render(truncate(i18n.Pickf("⟳ Cargando build contra %s…", "⟳ Loading counter build vs %s…", d.matchupLoading), maxW))
+	}
+	if d.matchupErr != "" {
+		return stWinrateBad.Render(truncate(d.matchupErr, maxW))
+	}
+	if d.matchupBuild == nil || d.matchupBuild.Matchup == nil {
+		return ""
+	}
+	mc := d.matchupBuild.Matchup
+	enemy := mc.EnemyName
+	if enemy == "" && d.session != nil && mc.EnemyID > 0 {
+		enemy = d.session.Names.HeroNameByID[mc.EnemyID]
+	}
+	if enemy == "" {
+		enemy = mc.EnemyKey
+	}
+	roleTag := ""
+	if mc.EnemyRole != "" && mc.EnemyRole != model.RoleAll {
+		roleTag = " (" + roleShort(mc.EnemyRole) + ")"
+	}
+	meta := i18n.Pickf("⚔ VS %s%s · %s %s · WR %s", "⚔ VS %s%s · %s %s · WR %s",
+		enemy, roleTag,
+		nThousand(d.matchupBuild.Total.Games), i18n.Pick("partidas", "games"),
+		pct(d.matchupBuild.WinRate),
+	)
+	if mc.Delta1 != 0 {
+		meta += fmt.Sprintf(" (Δ %+.1f%%)", mc.Delta1)
+	}
+	meta += i18n.Pick(" · esc build general", " · esc standard build")
+	line1 := stPillActive.Render(truncate(meta, maxW))
+	diff := ComputeMatchupDiff(d.session, d.baseBuild(), d.matchupBuild)
+	line2 := stValue.Render(truncate("  "+diff.SummaryLine(enemy), maxW))
+	return line1 + "\n" + line2
+}
+
 func (d detailView) headerBlock() string {
+	banner := d.matchupBanner()
+	attach := func(h string) string {
+		if banner == "" {
+			return h
+		}
+		return lipgloss.JoinVertical(lipgloss.Left, h, banner)
+	}
 	header := d.headerView()
 	if d.artMode > 0 {
 		if side := d.portraitSide(); side != "" {
 			header = lipgloss.JoinHorizontal(lipgloss.Top, header, " ", side)
 		}
 	}
+	full := attach(header)
 	// Cabecera compacta en dos casos:
 	//   1. La completa no deja viewport utilizable. El umbral se calcula
 	//      con el alto real de la cabecera, no con un número fijo: con
 	//      retrato son ~10 líneas, así que a 20 filas ya no cabe nada.
 	//   2. El usuario se desplazó: mientras navega compras interesa el
 	//      contenido, no el retrato. Al volver arriba se recupera.
-	if d.height > 0 && !d.headerFits(header) {
-		return d.compactHeader()
+	if d.height > 0 && !d.headerFits(full) {
+		return attach(d.compactHeader())
 	}
 	if d.scrolled() {
-		return d.compactHeader()
+		return attach(d.compactHeader())
 	}
-	return header
+	return full
 }
 
 // headerFits dice si la cabecera completa deja un viewport usable.
@@ -2514,6 +2601,12 @@ func (d *detailView) moveMatchup(dx, dy int) {
 // matchupsView: contra quién rinde peor y mejor (WR del enfrentamiento)
 // y con quién sinergia, en tres columnas como U.GG.
 func (d detailView) matchupsView() string {
+	if d.session != nil && d.session.Game == model.GameLoL && d.session.Queue.Effective() == model.QueueARAM {
+		return stDim.Render(i18n.Pick(
+			"ARAM no tiene enfrentamientos de línea",
+			"ARAM has no lane matchups",
+		))
+	}
 	b := d.CurrentBuild()
 	if len(b.Matchups) == 0 && len(b.Synergies) == 0 {
 		if d.session.Game == model.GameDeadlock {
@@ -2565,10 +2658,17 @@ func (d detailView) matchupsView() string {
 	if len(flat) == 0 {
 		return grid
 	}
-	hint := stDim.Render(i18n.Pick(
+	hintText := i18n.Pick(
 		"  ←↑↓→ elegir · enter abrir build del rival/aliado · esc volver al anterior",
 		"  ←↑↓→ select · enter open opponent/ally build · esc return to previous",
-	))
+	)
+	if d.session != nil && d.session.Game == model.GameLoL {
+		hintText = i18n.Pick(
+			"  ←↑↓→ elegir · enter ver rival · b build contra rival · esc volver",
+			"  ←↑↓→ select · enter jump to rival · b counter build · esc back",
+		)
+	}
+	hint := stDim.Render(hintText)
 	return lipgloss.JoinVertical(lipgloss.Left, grid, "", hint)
 }
 
