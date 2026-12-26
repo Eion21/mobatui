@@ -27,6 +27,10 @@ type Config struct {
 	Lang string `json:"lang,omitempty"`
 	// Favorites stores per-game favorite champion/hero keys.
 	Favorites map[string][]string `json:"favorites,omitempty"`
+	// LoLQueue persists the active LoL queue ("ranked" | "aram").
+	LoLQueue string `json:"lol_queue,omitempty"`
+	// LoLTier persists the active LoL Elo bracket (e.g. "diamond_plus").
+	LoLTier string `json:"lol_tier,omitempty"`
 }
 
 // IsFavorite reports whether key is marked as a favorite for game.

@@ -4,7 +4,11 @@
 // estos tipos, y el resto de la aplicación solo consume model.
 package model
 
-import "github.com/Eion21/mobatui/internal/i18n"
+import (
+	"strings"
+
+	"github.com/Eion21/mobatui/internal/i18n"
+)
 
 // Game identifica el juego de una build.
 type Game string
@@ -79,6 +83,158 @@ const (
 var AllRoles = []Role{RoleTop, RoleJungle, RoleMiddle, RoleBottom, RoleSupport}
 
 func (r Role) String() string { return string(r) }
+
+// Queue identifies a League of Legends game mode.
+type Queue string
+
+const (
+	QueueRanked Queue = "ranked"
+	QueueARAM   Queue = "aram"
+)
+
+// ParseQueue normalizes a CLI/config queue string (EN/ES aliases).
+func ParseQueue(s string) (Queue, bool) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "ranked", "sr", "solo", "soloq", "rift", "grieta":
+		return QueueRanked, true
+	case "aram", "ha", "howling_abyss":
+		return QueueARAM, true
+	default:
+		return "", false
+	}
+}
+
+// Effective returns the resolved queue, defaulting empty/unknown values to Ranked.
+func (q Queue) Effective() Queue {
+	if q == QueueARAM {
+		return QueueARAM
+	}
+	return QueueRanked
+}
+
+// Label returns the human-readable queue name in the active language.
+func (q Queue) Label() string {
+	if q.Effective() == QueueARAM {
+		return "ARAM"
+	}
+	return i18n.Pick("Ranked (Grieta)", "Ranked (SR)")
+}
+
+// ShortLabel returns a compact queue pill label.
+func (q Queue) ShortLabel() string {
+	if q.Effective() == QueueARAM {
+		return "ARAM"
+	}
+	return "SR"
+}
+
+// Tier identifies a League of Legends Elo/rank filter bracket.
+type Tier string
+
+const (
+	TierAll          Tier = "all"
+	TierGoldPlus     Tier = "gold_plus"
+	TierPlatinumPlus Tier = "platinum_plus"
+	TierEmeraldPlus  Tier = "emerald_plus"
+	TierDiamondPlus  Tier = "diamond_plus"
+	TierMasterPlus   Tier = "master_plus"
+	TierChallenger   Tier = "challenger"
+)
+
+// AllTiers lists supported Elo brackets from broadest to highest.
+var AllTiers = []Tier{
+	TierAll,
+	TierGoldPlus,
+	TierPlatinumPlus,
+	TierEmeraldPlus,
+	TierDiamondPlus,
+	TierMasterPlus,
+	TierChallenger,
+}
+
+// ParseTier normalizes a CLI/config tier string (EN/ES aliases).
+func ParseTier(s string) (Tier, bool) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "all", "todos", "todo":
+		return TierAll, true
+	case "gold", "gold+", "oro", "oro+", "gold_plus":
+		return TierGoldPlus, true
+	case "plat", "plat+", "platinum", "platinum+", "platino", "platino+", "platinum_plus":
+		return TierPlatinumPlus, true
+	case "em", "em+", "emerald", "emerald+", "esmeralda", "esmeralda+", "emerald_plus":
+		return TierEmeraldPlus, true
+	case "dia", "dia+", "diamond", "diamond+", "diamante", "diamante+", "diamond_plus":
+		return TierDiamondPlus, true
+	case "m", "m+", "master", "master+", "maestro", "maestro+", "master_plus":
+		return TierMasterPlus, true
+	case "chall", "challenger", "retador":
+		return TierChallenger, true
+	default:
+		return "", false
+	}
+}
+
+// Effective returns the resolved tier, defaulting to Emerald+.
+func (t Tier) Effective() Tier {
+	switch t {
+	case TierAll, TierGoldPlus, TierPlatinumPlus, TierEmeraldPlus, TierDiamondPlus, TierMasterPlus, TierChallenger:
+		return t
+	default:
+		return TierEmeraldPlus
+	}
+}
+
+// Label returns the human-readable tier name in the active language.
+func (t Tier) Label() string {
+	switch t.Effective() {
+	case TierAll:
+		return i18n.Pick("Todos", "All")
+	case TierGoldPlus:
+		return i18n.Pick("Oro+", "Gold+")
+	case TierPlatinumPlus:
+		return i18n.Pick("Platino+", "Platinum+")
+	case TierDiamondPlus:
+		return i18n.Pick("Diamante+", "Diamond+")
+	case TierMasterPlus:
+		return i18n.Pick("Maestro+", "Master+")
+	case TierChallenger:
+		return i18n.Pick("Retador", "Challenger")
+	default:
+		return i18n.Pick("Esmeralda+", "Emerald+")
+	}
+}
+
+// ShortLabel returns a compact tier badge label.
+func (t Tier) ShortLabel() string {
+	switch t.Effective() {
+	case TierAll:
+		return i18n.Pick("Todos", "All")
+	case TierGoldPlus:
+		return "Gold+"
+	case TierPlatinumPlus:
+		return "Plat+"
+	case TierDiamondPlus:
+		return "Dia+"
+	case TierMasterPlus:
+		return "M+"
+	case TierChallenger:
+		return "Chall"
+	default:
+		return "Em+"
+	}
+}
+
+// MatchupContext describes the specific opposing champion and deltas for a /vs/ build.
+type MatchupContext struct {
+	EnemyID      int     `json:"enemy_id"`
+	EnemyKey     string  `json:"enemy_key"`
+	EnemyName    string  `json:"enemy_name"`
+	EnemyRole    Role    `json:"enemy_role,omitempty"`
+	UsualWinRate float64 `json:"usual_win_rate,omitempty"` // 0..1
+	EnemyWinRate float64 `json:"enemy_win_rate,omitempty"` // 0..1
+	Delta1       float64 `json:"delta1,omitempty"`         // percentage points (e.g. +3.5)
+	Delta2       float64 `json:"delta2,omitempty"`         // percentage points
+}
 
 // Árboles de runas (ids de estilo de Data Dragon); LoL only.
 const (
@@ -186,6 +342,9 @@ type ChampionBuilds struct {
 	ChampionKey  string // clave del proveedor estático ("Ahri", "Abrams")
 	ChampionName string
 	Role         Role
+	Queue        Queue
+	Tier         Tier
+	Matchup      *MatchupContext
 	Patch        string
 	Source       string // "ugg", "deadlock-api.com", ...
 	Total        Stats  // overview global del héroe/rol
@@ -282,6 +441,9 @@ type CleanBuild struct {
 	ChampionKey  string
 	ChampionName string
 	Role         Role
+	Queue        Queue
+	Tier         Tier
+	Matchup      *MatchupContext
 	Patch        string
 	Source       string
 	Total        Stats

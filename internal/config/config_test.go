@@ -17,6 +17,8 @@ func TestRoundtrip(t *testing.T) {
 		LastGame: "deadlock", LastChampion: "Abrams", LastRole: "ALL",
 		LastTab: 1, ArtMode: 2, SortMode: 1, SeenHint: true, Lang: "en",
 		Favorites: map[string][]string{"lol": {"Ahri", "Syndra"}},
+		LoLQueue:  "aram",
+		LoLTier:   "diamond_plus",
 	}
 	if err := want.Save(); err != nil {
 		t.Fatal(err)
