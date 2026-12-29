@@ -365,7 +365,7 @@ jobs:
           # escribía; con --fail-fast, no.
           args: >-
             release --clean -f .goreleaser-publish.yaml --fail-fast
-            --skip=validate,chocolatey,aur,aur-source,nix,krew,snapcraft,flatpak,srpm${{ steps.skip.outputs.value != '' && format(',{0}', steps.skip.outputs.value) || '' }}
+            --skip=validate,chocolatey,aur,aur-source,nix,snapcraft,flatpak,srpm${{ steps.skip.outputs.value != '' && format(',{0}', steps.skip.outputs.value) || '' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
