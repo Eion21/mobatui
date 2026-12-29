@@ -55,6 +55,9 @@ builds:
     main: ./cmd/render
     binary: mobatui-render
     env: [CGO_ENABLED=0]
+    flags:
+      - -trimpath
+    mod_timestamp: '{{ .CommitTimestamp }}'
     goos: [linux, darwin, windows]
     goarch: [amd64]
     ignore:
@@ -69,10 +72,56 @@ archives:
     format_overrides:
       - goos: windows
         formats: [zip]
+    builds_info:
+      owner: root
+      group: root
+      mtime: "{{ .CommitDate }}"
+    files:
+      - src: LICENSE
+        info:
+          owner: root
+          group: root
+          mtime: "{{ .CommitDate }}"
+          mode: 0644
+      - src: README.md
+        info:
+          owner: root
+          group: root
+          mtime: "{{ .CommitDate }}"
+          mode: 0644
+      - src: README.es.md
+        info:
+          owner: root
+          group: root
+          mtime: "{{ .CommitDate }}"
+          mode: 0644
   - id: render
     ids: [render]
     name_template: >-
       {{ .ProjectName }}-render_{{ .Version }}_{{ .Os }}_{{ .Arch }}
+    builds_info:
+      owner: root
+      group: root
+      mtime: "{{ .CommitDate }}"
+    files:
+      - src: LICENSE
+        info:
+          owner: root
+          group: root
+          mtime: "{{ .CommitDate }}"
+          mode: 0644
+      - src: README.md
+        info:
+          owner: root
+          group: root
+          mtime: "{{ .CommitDate }}"
+          mode: 0644
+      - src: README.es.md
+        info:
+          owner: root
+          group: root
+          mtime: "{{ .CommitDate }}"
+          mode: 0644
 
 checksum:
   name_template: checksums.txt
