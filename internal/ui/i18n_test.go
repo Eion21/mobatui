@@ -72,7 +72,7 @@ func TestEnglishAppChrome(t *testing.T) {
 	if got := stripANSIStr(app.listMeta()); !strings.Contains(got, "of ") || !strings.Contains(got, "Sort: Games") {
 		t.Errorf("listMeta EN unexpected:\n%s", got)
 	}
-	if got := stripANSIStr(app.footer()); !strings.Contains(got, "New version: v9.9.9") || !strings.Contains(got, "v open") || !strings.Contains(got, "V dismiss") {
+	if got := stripANSIStr(app.footer()); !strings.Contains(got, "↑ v9.9.9") || !strings.Contains(got, "(v/V)") {
 		t.Errorf("footer EN unexpected:\n%s", got)
 	}
 	if got := app.status; !strings.Contains(got, "champions") || !strings.Contains(got, "omitted") || !strings.Contains(got, "stale data from") {

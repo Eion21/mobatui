@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sort"
 )
 
 // Config es el estado que sobrevive entre ejecuciones.
@@ -24,6 +25,83 @@ type Config struct {
 	UpdateCheckOff bool `json:"update_check_off"`
 	// Lang fija el idioma de la interfaz ("en", "es" o "auto").
 	Lang string `json:"lang,omitempty"`
+	// Favorites stores per-game favorite champion/hero keys.
+	Favorites map[string][]string `json:"favorites,omitempty"`
+	// LoLQueue persists the active LoL queue ("ranked" | "aram").
+	LoLQueue string `json:"lol_queue,omitempty"`
+	// LoLTier persists the active LoL Elo bracket (e.g. "diamond_plus").
+	LoLTier string `json:"lol_tier,omitempty"`
+	// DeadlockAccountID persists the user's saved SteamID3 for Deadlock profile lookup.
+	DeadlockAccountID int64 `json:"deadlock_account_id,omitempty"`
+	// DeadlockRegion persists the preferred Deadlock leaderboard region (e.g. "NAmerica").
+	DeadlockRegion string `json:"deadlock_region,omitempty"`
+}
+
+// IsFavorite reports whether key is marked as a favorite for game.
+func (c Config) IsFavorite(game, key string) bool {
+	if game == "" || key == "" || len(c.Favorites) == 0 {
+		return false
+	}
+	for _, k := range c.Favorites[game] {
+		if k == key {
+			return true
+		}
+	}
+	return false
+}
+
+// FavoritesFor returns a copy of the favorite keys configured for game.
+func (c Config) FavoritesFor(game string) []string {
+	if game == "" || len(c.Favorites) == 0 {
+		return nil
+	}
+	src := c.Favorites[game]
+	if len(src) == 0 {
+		return nil
+	}
+	out := make([]string, len(src))
+	copy(out, src)
+	return out
+}
+
+// ToggleFavorite adds or removes key from game's favorites, keeping the slice
+// sorted and deduplicated. Returns true when key is favorited after the toggle.
+func (c *Config) ToggleFavorite(game, key string) bool {
+	if game == "" || key == "" {
+		return false
+	}
+	if c.Favorites == nil {
+		c.Favorites = map[string][]string{}
+	}
+	seen := map[string]bool{}
+	found := false
+	for _, k := range c.Favorites[game] {
+		if k == "" {
+			continue
+		}
+		if k == key {
+			found = true
+			continue
+		}
+		seen[k] = true
+	}
+	if !found {
+		seen[key] = true
+	}
+	if len(seen) == 0 {
+		delete(c.Favorites, game)
+		if len(c.Favorites) == 0 {
+			c.Favorites = nil
+		}
+		return false
+	}
+	next := make([]string, 0, len(seen))
+	for k := range seen {
+		next = append(next, k)
+	}
+	sort.Strings(next)
+	c.Favorites[game] = next
+	return !found
 }
 
 // path devuelve la ruta del archivo de configuración. MOBATUI_CONFIG

@@ -9,10 +9,13 @@ import (
 )
 
 func TestCoverageAudit(t *testing.T) {
-	api := diagClient(t)
+	api := realCatalogClient(t)
 	heroes, err := api.heroes()
 	if err != nil {
 		t.Skipf("héroes: %v", err)
+	}
+	if len(heroes) > 0 && heroes[0].fixtureKey != "" {
+		t.Skip("sin catálogo real de héroes en caché (solo fixtures locales)")
 	}
 	byClass := api.abilityClassIndex()
 	itemsByClass := api.abilityItemsByClass()

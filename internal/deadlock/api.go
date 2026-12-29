@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -177,6 +178,9 @@ type apiHero struct {
 	// para las teclas 1-4). Es la única fuente fiable del orden: la
 	// frecuencia de uso NO lo es (en Solomon la 3 es la más subida).
 	Items map[string]string `json:"items"`
+	// fixtureKey guarda la clave del mapa local heroes.json (p. ej.
+	// "GreyTalon") cuando los datos salen del respaldo offline.
+	fixtureKey string `json:"-"`
 }
 
 type apiItem struct {
@@ -292,7 +296,7 @@ func (a *APIClient) heroes() ([]apiHero, error) {
 	}
 
 	var hs []apiHero
-	err := getJSON(a, "/v1/assets/heroes", "heroes.json", ttlAssets, &hs)
+	err := getHeroes(a, &hs)
 
 	if a.snapshot != nil {
 		a.snapshot.mu.Lock()
@@ -315,7 +319,11 @@ func (a *APIClient) Heroes() (map[string]staticdata.HeroInfo, error) {
 		if !h.PlayerSelectable || h.InDevelopment || h.Disabled {
 			continue
 		}
-		out[h.Name] = staticdata.HeroInfo{ID: h.ID, Name: h.Name, Title: h.Description.Role}
+		key := h.Name
+		if h.fixtureKey != "" {
+			key = h.fixtureKey
+		}
+		out[key] = staticdata.HeroInfo{ID: h.ID, Name: h.Name, Title: h.Description.Role}
 	}
 	return out, nil
 }
@@ -486,10 +494,12 @@ func (a *APIClient) ChampionIcon(name string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	var fallbackKey string
 	for _, h := range hs {
-		if h.Name != name {
+		if h.Name != name && (h.fixtureKey == "" || h.fixtureKey != name) {
 			continue
 		}
+		fallbackKey = h.fixtureKey
 		if h.Images.IconImageSmall == "" {
 			break
 		}
@@ -500,7 +510,13 @@ func (a *APIClient) ChampionIcon(name string) ([]byte, error) {
 		break
 	}
 	// Respaldo local.
-	return os.ReadFile(filepath.Join(a.fixtureDir, name+".png"))
+	data, err := os.ReadFile(filepath.Join(a.fixtureDir, name+".png"))
+	if err != nil && fallbackKey != "" && fallbackKey != name {
+		if alt, altErr := os.ReadFile(filepath.Join(a.fixtureDir, fallbackKey+".png")); altErr == nil {
+			return alt, nil
+		}
+	}
+	return data, err
 }
 
 // ItemIcon descarga (con caché) el icono del ítem desde el CDN.
@@ -551,6 +567,25 @@ func (a *APIClient) fetchURL(url string) func() ([]byte, error) {
 // habilidades con sus topes reales. Si la API está inaccesible y no
 // hay caché, cae a los fixtures locales.
 func (a *APIClient) LoadBuilds() ([]*model.ChampionBuilds, error) {
+	return a.loadBuildsFiltered(nil)
+}
+
+// LoadHeroBuilds loads builds only for the requested hero IDs, keeping shared
+// static catalogs, matchups, synergies, and trends cached as usual.
+func (a *APIClient) LoadHeroBuilds(heroIDs []int) ([]*model.ChampionBuilds, error) {
+	if len(heroIDs) == 0 {
+		return a.loadBuildsFiltered(nil)
+	}
+	want := make(map[int]bool, len(heroIDs))
+	for _, id := range heroIDs {
+		if id > 0 {
+			want[id] = true
+		}
+	}
+	return a.loadBuildsFiltered(want)
+}
+
+func (a *APIClient) loadBuildsFiltered(want map[int]bool) ([]*model.ChampionBuilds, error) {
 	a.snapshot = &staticSnapshot{}
 	defer func() { a.snapshot = nil }()
 
@@ -597,6 +632,9 @@ func (a *APIClient) LoadBuilds() ([]*model.ChampionBuilds, error) {
 
 	var out []*model.ChampionBuilds
 	for i, hs := range heroStats {
+		if want != nil && !want[hs.HeroID] {
+			continue
+		}
 		name := nameOf[hs.HeroID]
 		if name == "" {
 			omitted++
@@ -1011,6 +1049,115 @@ func (a *APIClient) allItems() []apiItem {
 	}
 	a.allItemsCache = items
 	return items
+}
+
+// getHeroes descarga y decodifica el catálogo de héroes. El endpoint
+// entrega una lista; el respaldo local (heroes.json) entrega
+// {"data": {clave: …}}, así que ambas formas se aceptan.
+func getHeroes(a *APIClient, heroes *[]apiHero) error {
+	body, err := a.get("/v1/assets/heroes", "heroes.json", ttlAssets)
+	if err != nil {
+		return err
+	}
+	if err := decodeHeroesResponse(body, heroes); err != nil {
+		return fmt.Errorf("deadlock-api: /v1/assets/heroes inválido: %w", err)
+	}
+	return nil
+}
+
+// decodeHeroesResponse acepta las dos formas de catálogo de héroes que
+// existen en el proyecto: la lista del endpoint /v1/assets/heroes y el
+// objeto {"data": {clave: héroe}} del fixture local.
+func decodeHeroesResponse(body []byte, heroes *[]apiHero) error {
+	var array []apiHero
+	if err := json.Unmarshal(body, &array); err == nil {
+		if array == nil && !isJSONArray(body) {
+			return fmt.Errorf("decodificar héroes: se esperaba lista u objeto data")
+		}
+		*heroes = array
+		return nil
+	}
+
+	var object struct {
+		Data map[string]json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal(body, &object); err != nil {
+		return fmt.Errorf("decodificar héroes: %w", err)
+	}
+	if object.Data == nil {
+		return fmt.Errorf("decodificar héroes: objeto sin campo data")
+	}
+
+	result := make([]apiHero, 0, len(object.Data))
+	declaresSelectable := false
+	byID := make(map[int]string, len(object.Data))
+	for key, raw := range object.Data {
+		var fh struct {
+			ID               json.RawMessage `json:"id"`
+			Name             string          `json:"name"`
+			Title            string          `json:"title"`
+			PlayerSelectable *bool           `json:"player_selectable"`
+			InDevelopment    bool            `json:"in_development"`
+			Disabled         bool            `json:"disabled"`
+			Images           apiImages       `json:"images"`
+			Description      struct {
+				Role string `json:"role"`
+			} `json:"description"`
+			Items map[string]string `json:"items"`
+		}
+		if err := json.Unmarshal(raw, &fh); err != nil {
+			return fmt.Errorf("decodificar héroe %q: %w", key, err)
+		}
+		idRaw := strings.TrimSpace(string(fh.ID))
+		if idRaw == "" {
+			return fmt.Errorf("decodificar id de héroe %q: vacío", key)
+		}
+		if strings.HasPrefix(idRaw, `"`) {
+			var s string
+			if err := json.Unmarshal([]byte(idRaw), &s); err != nil {
+				return fmt.Errorf("decodificar id de héroe %q: %w", key, err)
+			}
+			idRaw = strings.TrimSpace(s)
+		}
+		id, err := strconv.Atoi(idRaw)
+		if err != nil || id <= 0 {
+			return fmt.Errorf("decodificar id de héroe %q: inválido (%q)", key, string(fh.ID))
+		}
+		if prev, dup := byID[id]; dup {
+			return fmt.Errorf("decodificar héroes: id %d duplicado (%q y %q)", id, prev, key)
+		}
+		byID[id] = key
+
+		hero := apiHero{
+			ID:            id,
+			Name:          fh.Name,
+			InDevelopment: fh.InDevelopment,
+			Disabled:      fh.Disabled,
+			Images:        fh.Images,
+			Description:   fh.Description,
+			Items:         fh.Items,
+			fixtureKey:    key,
+		}
+		if hero.Name == "" {
+			hero.Name = key
+		}
+		if hero.Description.Role == "" {
+			hero.Description.Role = fh.Title
+		}
+		if fh.PlayerSelectable != nil {
+			declaresSelectable = true
+			hero.PlayerSelectable = *fh.PlayerSelectable
+		}
+		result = append(result, hero)
+	}
+	if !declaresSelectable {
+		for i := range result {
+			result[i].PlayerSelectable = true
+		}
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i].ID < result[j].ID })
+	*heroes = result
+	return nil
 }
 
 // getItems descarga y decodifica el catálogo de ítems. El endpoint

@@ -263,3 +263,126 @@ func TestLoadSessionSkipArt(t *testing.T) {
 		t.Error("SkipArt=true should still load champions and item names")
 	}
 }
+
+func TestResolveQuickMatchupTarget(t *testing.T) {
+	t.Cleanup(func() { i18n.Set(i18n.ES) })
+	i18n.Set(i18n.EN)
+
+	tests := []struct {
+		args      []string
+		wantGame  model.Game
+		wantChamp string
+		wantRole  model.Role
+		wantEnemy string
+		wantERole model.Role
+		wantVS    bool
+		wantErr   bool
+	}{
+		{[]string{"lol", "ahri"}, model.GameLoL, "ahri", "", "", "", false, false},
+		{[]string{"lol", "ahri", "vs", "yasuo"}, model.GameLoL, "ahri", "", "yasuo", "", true, false},
+		{[]string{"lol", "ahri", "mid", "vs", "yasuo"}, model.GameLoL, "ahri", model.RoleMiddle, "yasuo", "", true, false},
+		{[]string{"lol", "lee", "sin", "jg", "vs", "jarvan", "iv", "jungle"}, model.GameLoL, "lee sin", model.RoleJungle, "jarvan iv", model.RoleJungle, true, false},
+		{[]string{"lol", "vs", "yasuo"}, "", "", "", "", "", true, true},
+		{[]string{"lol", "ahri", "vs"}, "", "", "", "", "", true, true},
+	}
+	for _, tc := range tests {
+		g, c, r, e, er, isVS, err := ResolveQuickMatchupTarget(tc.args)
+		if (err != nil) != tc.wantErr {
+			t.Errorf("ResolveQuickMatchupTarget(%v) err=%v, wantErr=%v", tc.args, err, tc.wantErr)
+			continue
+		}
+		if err == nil && (g != tc.wantGame || c != tc.wantChamp || r != tc.wantRole || e != tc.wantEnemy || er != tc.wantERole || isVS != tc.wantVS) {
+			t.Errorf("ResolveQuickMatchupTarget(%v) = (%q,%q,%q,%q,%q,%v), want (%q,%q,%q,%q,%q,%v)",
+				tc.args, g, c, r, e, er, isVS, tc.wantGame, tc.wantChamp, tc.wantRole, tc.wantEnemy, tc.wantERole, tc.wantVS)
+		}
+	}
+}
+
+func TestLoadMatchupSessionAndWithDiffFormatters(t *testing.T) {
+	t.Cleanup(func() { i18n.Set(i18n.ES) })
+	i18n.Set(i18n.EN)
+
+	baseSess := loadOffline(t, model.GameLoL)
+	ahri := findChampion(t, baseSess, "Ahri")
+	baseRaw := ahri.Build(ahri.MainRoleIdx())
+
+	l := testLoader(t)
+	l.LoLSingleBuildLoader = func(targets []QuickTargetSpec, opts LoLQueryOptions) ([]*model.ChampionBuilds, error) {
+		return []*model.ChampionBuilds{
+			{
+				Game:        model.GameLoL,
+				ChampionID:  baseRaw.ChampionID,
+				ChampionKey: "Ahri",
+				Role:        model.RoleMiddle,
+				Queue:       opts.Queue,
+				Tier:        opts.Tier,
+				Patch:       "16.24",
+				Source:      "lolalytics.com",
+				Total:       model.Stats{Games: 5000, Wins: 2550},
+				Items:       []model.ItemStats{{ID: 6655, Stats: model.Stats{Games: 3000, Wins: 1550}}},
+				Boots:       []model.ItemStats{{ID: 3020, Stats: model.Stats{Games: 3000, Wins: 1550}}},
+				RunePages:   []model.RunePageStats{{PrimaryTree: 8100, SecondaryTree: 8200, KeystoneID: 8112, Stats: model.Stats{Games: 2000, Wins: 1030}}},
+				Spells:      []model.SummonerStats{{IDs: [2]int{4, 14}, Stats: model.Stats{Games: 2500, Wins: 1300}}},
+			},
+		}, nil
+	}
+	l.LoLMatchupLoader = func(req MatchupRequest) (*model.ChampionBuilds, error) {
+		return &model.ChampionBuilds{
+			Game:        model.GameLoL,
+			ChampionID:  req.ChampID,
+			ChampionKey: req.ChampKey,
+			Role:        req.Role,
+			Queue:       model.QueueRanked,
+			Tier:        req.Tier,
+			Patch:       "16.24",
+			Source:      "lolalytics.com",
+			Total:       model.Stats{Games: 1200, Wins: 640},
+			Items:       []model.ItemStats{{ID: 3157, Stats: model.Stats{Games: 900, Wins: 500}}},
+			Boots:       []model.ItemStats{{ID: 3047, Stats: model.Stats{Games: 800, Wins: 440}}},
+			RunePages:   []model.RunePageStats{{PrimaryTree: 8200, SecondaryTree: 8100, KeystoneID: 8214, Stats: model.Stats{Games: 900, Wins: 490}}},
+			Spells:      []model.SummonerStats{{IDs: [2]int{4, 3}, Stats: model.Stats{Games: 700, Wins: 380}}},
+			Matchup: &model.MatchupContext{
+				EnemyID:      req.EnemyID,
+				EnemyKey:     req.EnemyKey,
+				EnemyRole:    model.RoleMiddle,
+				UsualWinRate: 0.51,
+				EnemyWinRate: 0.50,
+				Delta1:       2.1,
+			},
+		}, nil
+	}
+
+	s, champ, base, vs, err := LoadMatchupSession("ahri", model.RoleMiddle, "yasuo", model.RoleMiddle, model.TierDiamondPlus, l)
+	if err != nil {
+		t.Fatalf("LoadMatchupSession: %v", err)
+	}
+	if vs.Matchup == nil || vs.Matchup.EnemyName == "" {
+		t.Fatalf("expected EnemyName populated, got %+v", vs.Matchup)
+	}
+
+	rep := BuildQuickReportWithDiff(s, champ, vs, base)
+	if rep.Queue != "ranked" || rep.Tier != "diamond_plus" || rep.CounterDiff == nil || rep.CounterDiff.Empty() {
+		t.Fatalf("unexpected matchup report: queue=%q tier=%q diff=%+v", rep.Queue, rep.Tier, rep.CounterDiff)
+	}
+
+	txt := FormatQuickBuildWithDiff(s, champ, vs, base, false)
+	for _, want := range []string{"MIDDLE vs Yasuo", "Dia+", "VS Yasuo", "Counter vs Yasuo"} {
+		if !strings.Contains(txt, want) {
+			t.Errorf("text missing %q:\n%s", want, txt)
+		}
+	}
+	assertNoSpanishLeaks(t, "FormatQuickBuildWithDiff EN", txt)
+
+	md := FormatQuickBuildMarkdownWithDiff(s, champ, vs, base)
+	for _, want := range []string{"## Ahri (MIDDLE vs Yasuo)", "Dia+", "> ⚡ Counter vs Yasuo:"} {
+		if !strings.Contains(md, want) {
+			t.Errorf("markdown missing %q:\n%s", want, md)
+		}
+	}
+	assertNoSpanishLeaks(t, "FormatQuickBuildMarkdownWithDiff EN", md)
+
+	// Same champion error check.
+	if _, _, _, _, err := LoadMatchupSession("ahri", "", "ahri", "", model.TierEmeraldPlus, l); err == nil {
+		t.Fatal("expected error for Ahri vs Ahri")
+	}
+}

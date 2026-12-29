@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"regexp"
 	"sort"
 	"strconv"
@@ -24,6 +25,7 @@ import (
 	"time"
 
 	"github.com/Eion21/mobatui/internal/cache"
+	"github.com/Eion21/mobatui/internal/i18n"
 	"github.com/Eion21/mobatui/internal/model"
 )
 
@@ -40,6 +42,16 @@ const (
 	buildWorkers = 4
 )
 
+// QueryOptions selects the LoL queue mode and Elo/rank bracket.
+type QueryOptions struct {
+	Queue model.Queue
+	Tier  model.Tier
+}
+
+func (o QueryOptions) isDefault() bool {
+	return o.Queue.Effective() == model.QueueRanked && o.Tier.Effective() == model.TierEmeraldPlus
+}
+
 // Client descarga y decodifica Lolalytics con caché local.
 type Client struct {
 	c    *cache.Cache
@@ -50,6 +62,8 @@ type Client struct {
 	delay time.Duration
 	// fellBack se activa cuando la carga terminó en los fixtures.
 	fellBack bool
+	// opts holds default queue/tier options when callers use LoadBuilds.
+	opts QueryOptions
 	// gate serializa los fetch reales: el pool de workers solapa
 	// latencias sin multiplicar el ritmo contra la fuente (si no,
 	// 4 workers bajarían el intervalo efectivo a ~37 ms).
@@ -94,6 +108,12 @@ func New(c *cache.Cache) *Client {
 func (cl *Client) WithHTTPClient(h *http.Client) *Client { cl.http = h; return cl }
 func (cl *Client) WithBase(u string) *Client             { cl.base = u; return cl }
 func (cl *Client) WithDelay(d time.Duration) *Client     { cl.delay = d; return cl }
+
+// WithOptions sets default queue and tier query options on the client.
+func (cl *Client) WithOptions(opts QueryOptions) *Client { cl.opts = opts; return cl }
+
+// Options returns the client's default queue and tier query options.
+func (cl *Client) Options() QueryOptions { return cl.opts }
 
 // OnProgress registra el callback de progreso de la carga.
 func (cl *Client) OnProgress(fn func(done, total int, name string)) *Client {
@@ -245,8 +265,110 @@ func laneToRole(lane string) model.Role {
 		return model.RoleBottom
 	case "support":
 		return model.RoleSupport
+	case "aram":
+		return model.RoleAll
 	}
 	return model.RoleAll
+}
+
+func roleToLane(r model.Role) string {
+	switch r {
+	case model.RoleTop:
+		return "top"
+	case model.RoleJungle:
+		return "jungle"
+	case model.RoleMiddle:
+		return "middle"
+	case model.RoleBottom:
+		return "bottom"
+	case model.RoleSupport:
+		return "support"
+	}
+	return ""
+}
+
+func tierlistURL(base, lane string, opts QueryOptions) string {
+	tier := opts.Tier.Effective()
+	params := url.Values{}
+	if opts.Queue.Effective() == model.QueueARAM {
+		if tier != model.TierEmeraldPlus {
+			params.Set("tier", string(tier))
+		}
+		u := base + "/lol/tierlist/aram/"
+		if enc := params.Encode(); enc != "" {
+			u += "?" + enc
+		}
+		return u
+	}
+	if lane != "" {
+		params.Set("lane", lane)
+	}
+	if tier != model.TierEmeraldPlus {
+		params.Set("tier", string(tier))
+	}
+	u := base + "/lol/tierlist/"
+	if enc := params.Encode(); enc != "" {
+		u += "?" + enc
+	}
+	return u
+}
+
+func buildPageURL(base, path, lane string, opts QueryOptions) string {
+	tier := opts.Tier.Effective()
+	params := url.Values{}
+	if opts.Queue.Effective() == model.QueueARAM {
+		if tier != model.TierEmeraldPlus {
+			params.Set("tier", string(tier))
+		}
+		u := fmt.Sprintf("%s/lol/%s/aram/build/", base, path)
+		if enc := params.Encode(); enc != "" {
+			u += "?" + enc
+		}
+		return u
+	}
+	if lane != "" && lane != "aram" {
+		params.Set("lane", lane)
+	}
+	if tier != model.TierEmeraldPlus {
+		params.Set("tier", string(tier))
+	}
+	u := fmt.Sprintf("%s/lol/%s/build/", base, path)
+	if enc := params.Encode(); enc != "" {
+		u += "?" + enc
+	}
+	return u
+}
+
+func matchupPageURL(base, champPath, enemyPath, lane, vsLane string, tier model.Tier) string {
+	t := tier.Effective()
+	params := url.Values{}
+	if lane != "" {
+		params.Set("lane", lane)
+	}
+	if vsLane != "" {
+		params.Set("vslane", vsLane)
+	}
+	if t != model.TierEmeraldPlus {
+		params.Set("tier", string(t))
+	}
+	u := fmt.Sprintf("%s/lol/%s/vs/%s/build/", base, champPath, enemyPath)
+	if enc := params.Encode(); enc != "" {
+		u += "?" + enc
+	}
+	return u
+}
+
+func minGamesFor(opts QueryOptions) int {
+	switch opts.Tier.Effective() {
+	case model.TierChallenger:
+		return 50
+	case model.TierMasterPlus:
+		return 100
+	}
+	if opts.Queue.Effective() == model.QueueARAM {
+		return 100
+	}
+	return minLaneGames
 }
 
 // laneRow es un campeón jugado en un carril según el tierlist.
@@ -258,13 +380,15 @@ type laneRow struct {
 }
 
 // tierlist descifra las filas de un tierlist (filtrado por carril o
-// no) y el patch vigente.
+// no) y el patch vigente usando las opciones actuales del cliente.
 func (cl *Client) tierlist(lane string) (rows []laneRow, paths map[int]string, patch string, err error) {
-	url := cl.base + "/lol/tierlist/"
-	if lane != "" {
-		url += "?lane=" + lane
-	}
-	body, err := cl.fetch(url)
+	return cl.tierlistWithOptions(lane, cl.opts)
+}
+
+func (cl *Client) tierlistWithOptions(lane string, opts QueryOptions) (rows []laneRow, paths map[int]string, patch string, err error) {
+	isARAM := opts.Queue.Effective() == model.QueueARAM
+	rawURL := tierlistURL(cl.base, lane, opts)
+	body, err := cl.fetch(rawURL)
 	if err != nil {
 		return nil, nil, "", err
 	}
@@ -294,7 +418,9 @@ func (cl *Client) tierlist(lane string) (rows []laneRow, paths map[int]string, p
 			continue
 		}
 		ln := q.str(row["lane"])
-		if ln == "" {
+		if isARAM {
+			ln = "aram"
+		} else if ln == "" {
 			continue
 		}
 		rows = append(rows, laneRow{
@@ -533,16 +659,54 @@ func parseSpellPair(s string) (a, b int, ok bool) {
 	return 0, 0, false
 }
 
+// parseSpellEntry decodes a spell pair cell in either Lolalytics' current
+// underscore format ("4_14", "4_32") or legacy concatenated format (414).
+func parseSpellEntry(raw any) (a, b int, ok bool) {
+	switch v := raw.(type) {
+	case string:
+		s := strings.TrimSpace(v)
+		if strings.Contains(s, "_") {
+			parts := strings.Split(s, "_")
+			if len(parts) != 2 {
+				return 0, 0, false
+			}
+			idA, errA := strconv.Atoi(parts[0])
+			idB, errB := strconv.Atoi(parts[1])
+			if errA == nil && errB == nil && spellIDs[idA] && spellIDs[idB] {
+				return idA, idB, true
+			}
+			return 0, 0, false
+		}
+		return parseSpellPair(s)
+	case float64:
+		return parseSpellPair(strconv.Itoa(int(v)))
+	default:
+		return 0, 0, false
+	}
+}
+
 // spellsTable decodifica la tabla spells: pares de hechizos con WR
-// conjunto, mismo formato de fila que los ítems.
+// conjunto, soportando tanto "4_14"/"4_32" como 414 heredado.
 func (q *qwik) spellsTable(v any) []model.SummonerStats {
 	var out []model.SummonerStats
-	for _, it := range q.statTable(v) {
-		a, b, ok := parseSpellPair(strconv.Itoa(it.ID))
+	for _, rowRef := range q.list(v) {
+		row := q.list(rowRef)
+		if len(row) < 4 {
+			continue
+		}
+		a, b, ok := parseSpellEntry(q.scalar(row[0]))
 		if !ok {
 			continue
 		}
-		out = append(out, model.SummonerStats{IDs: [2]int{a, b}, Stats: it.Stats})
+		games := q.int(row[3])
+		if games <= 0 {
+			continue
+		}
+		wr := q.num(row[1])
+		out = append(out, model.SummonerStats{
+			IDs:   [2]int{a, b},
+			Stats: model.Stats{Games: games, Wins: int(wr / 100 * float64(games))},
+		})
 	}
 	return out
 }
@@ -691,26 +855,26 @@ func digitsToQWER(s string) (string, bool) {
 	return b.String(), true
 }
 
-// buildPage descarga y decodifica la página de build de un campeón en
-// un carril.
-func (cl *Client) buildPage(path, lane string) (*buildData, error) {
-	url := fmt.Sprintf("%s/lol/%s/build/", cl.base, path)
-	if lane != "" {
-		url += "?lane=" + lane
-	}
-	body, err := cl.fetch(url)
-	if err != nil {
-		return nil, err
-	}
+// parseBuildPage decodes a Lolalytics build or matchup Qwik SSR page.
+func parseBuildPage(body []byte, path, lane string) (*buildData, *model.MatchupContext, string, error) {
 	q, err := parseQwik(body)
 	if err != nil {
-		return nil, err
+		return nil, nil, "", err
 	}
 	main := q.mainData()
 	if main == nil {
-		return nil, fmt.Errorf("lolalytics: %s: sin objeto de datos", path)
+		return nil, nil, "", fmt.Errorf("lolalytics: %s: sin objeto de datos", path)
 	}
 	header := q.obj(main["header"])
+	headerPatch := ""
+	if header != nil {
+		headerPatch = strings.TrimSpace(q.str(header["patch"]))
+	}
+	if lane == "" && header != nil {
+		if resolved := strings.ToLower(strings.TrimSpace(q.str(header["lane"]))); resolved != "" {
+			lane = resolved
+		}
+	}
 	// popularItem ya viene filtrado por Lolalytics: solo ítems
 	// completados. La tabla item incluye componentes, consumibles y
 	// wards —se compran en casi todas las partidas y ganan cualquier
@@ -720,6 +884,10 @@ func (cl *Client) buildPage(path, lane string) (*buildData, error) {
 	items := q.statTable(main["popularItem"])
 	if len(items) == 0 {
 		items = dropWards(itemTable)
+	}
+	var enemys []model.HeroRef
+	if lane != "aram" && main["enemy"] != nil {
+		enemys = q.enemyTable(main["enemy"], lane)
 	}
 	bd := &buildData{
 		lane:  lane,
@@ -740,7 +908,7 @@ func (cl *Client) buildPage(path, lane string) (*buildData, error) {
 		combos: q.comboTable(main["builtBootSet3"]),
 		spells: q.spellsTable(main["spells"]),
 		starts: q.statTable(main["startItem"]),
-		enemys: q.enemyTable(main["enemy"], lane),
+		enemys: enemys,
 	}
 	// quickbuilds: summary.pick (más jugado) y summary.win (mejor WR).
 	summary := q.obj(main["summary"])
@@ -755,22 +923,103 @@ func (cl *Client) buildPage(path, lane string) (*buildData, error) {
 			}
 		}
 	}
-	return bd, nil
+	var mc *model.MatchupContext
+	if header != nil {
+		if vsID := q.int(header["vs"]); vsID > 0 {
+			mc = &model.MatchupContext{
+				EnemyID:      vsID,
+				UsualWinRate: q.num(header["usualWinRate"]) / 100,
+				EnemyWinRate: q.num(header["vsWinRate"]) / 100,
+				Delta1:       q.num(header["delta1"]),
+				Delta2:       q.num(header["delta2"]),
+			}
+			if vsLane := strings.ToLower(strings.TrimSpace(q.str(header["vsLane"]))); vsLane != "" {
+				mc.EnemyRole = laneToRole(vsLane)
+			}
+		}
+	}
+	return bd, mc, headerPatch, nil
+}
+
+// buildPage descarga y decodifica la página de build de un campeón en
+// un carril con las opciones actuales del cliente.
+func (cl *Client) buildPage(path, lane string) (*buildData, error) {
+	bd, _, _, err := cl.buildPageWithOptions(path, lane, cl.opts)
+	return bd, err
+}
+
+func (cl *Client) buildPageWithOptions(path, lane string, opts QueryOptions) (*buildData, *model.MatchupContext, string, error) {
+	rawURL := buildPageURL(cl.base, path, lane, opts)
+	body, err := cl.fetch(rawURL)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	if opts.Queue.Effective() == model.QueueARAM {
+		lane = "aram"
+	}
+	return parseBuildPage(body, path, lane)
+}
+
+func noDataErr(opts QueryOptions, cause error) error {
+	mode := opts.Queue.Label() + " · " + opts.Tier.Label()
+	if cause != nil {
+		return fmt.Errorf("%s (%v)", i18n.Pickf(
+			"sin datos en caché ni red para LoL %s",
+			"no cached or live data for LoL %s",
+			mode,
+		), cause)
+	}
+	return fmt.Errorf("%s", i18n.Pickf(
+		"sin datos en caché ni red para LoL %s",
+		"no cached or live data for LoL %s",
+		mode,
+	))
+}
+
+func slugFallback(key string) string {
+	low := strings.ToLower(strings.TrimSpace(key))
+	if low == "monkeyking" {
+		return "wukong"
+	}
+	var sb strings.Builder
+	for _, r := range low {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			sb.WriteRune(r)
+		}
+	}
+	return sb.String()
 }
 
 // ─── carga completa ────────────────────────────────────────────────
 
 // LoadBuilds compone los datos crudos de todos los campeones/carriles
-// con muestra. champsByID resuelve el id numérico de campeón a la
-// clave de Data Dragon (para nombres e iconos). Sin red ni caché,
-// delega en los fixtures de u.gg.
+// con muestra usando las opciones actuales del cliente.
 func (cl *Client) LoadBuilds(champsByID map[int]string, fallback func() ([]*model.ChampionBuilds, error)) ([]*model.ChampionBuilds, error) {
+	return cl.LoadBuildsWithOptions(champsByID, cl.opts, fallback)
+}
+
+// LoadBuildsWithOptions loads full LoL builds for the requested queue and Elo tier.
+// u.gg SR Emerald+ fixtures are only used as a fallback for default options so
+// non-default queues/tiers are never mislabeled.
+func (cl *Client) LoadBuildsWithOptions(champsByID map[int]string, opts QueryOptions, fallback func() ([]*model.ChampionBuilds, error)) ([]*model.ChampionBuilds, error) {
 	if fallback == nil {
 		fallback = func() ([]*model.ChampionBuilds, error) {
 			return nil, fmt.Errorf("lolalytics: sin fuente alternativa")
 		}
 	}
-	// 1) matriz campeón × carril desde los 5 tierlists.
+	handleErr := func(err error) ([]*model.ChampionBuilds, error) {
+		if opts.isDefault() {
+			cl.fellBack = true
+			return fallback()
+		}
+		cl.fellBack = false
+		return nil, noDataErr(opts, err)
+	}
+
+	isARAM := opts.Queue.Effective() == model.QueueARAM
+	minGames := minGamesFor(opts)
+
+	// 1) matriz campeón × carril desde 1 tierlist (ARAM) o los 5 carriles (Ranked).
 	type key struct {
 		cid  int
 		lane string
@@ -778,11 +1027,14 @@ func (cl *Client) LoadBuilds(champsByID map[int]string, fallback func() ([]*mode
 	matrix := map[key]laneRow{}
 	paths := map[int]string{}
 	patch := ""
-	for _, lane := range lanes {
-		rows, p, pt, err := cl.tierlist(lane)
+	tierLanes := lanes
+	if isARAM {
+		tierLanes = []string{""}
+	}
+	for _, lane := range tierLanes {
+		rows, p, pt, err := cl.tierlistWithOptions(lane, opts)
 		if err != nil {
-			cl.fellBack = true
-			return fallback()
+			return handleErr(err)
 		}
 		for k, v := range p {
 			if _, ok := paths[k]; !ok {
@@ -793,15 +1045,18 @@ func (cl *Client) LoadBuilds(champsByID map[int]string, fallback func() ([]*mode
 			patch = pt
 		}
 		for _, r := range rows {
-			if r.games < minLaneGames {
+			if r.games < minGames {
 				continue
 			}
-			matrix[key{r.cid, r.lane}] = r
+			ln := r.lane
+			if isARAM {
+				ln = "aram"
+			}
+			matrix[key{r.cid, ln}] = r
 		}
 	}
 	if len(matrix) == 0 {
-		cl.fellBack = true
-		return fallback()
+		return handleErr(nil)
 	}
 	// Orden estable de proceso.
 	pairs := make([]key, 0, len(matrix))
@@ -833,7 +1088,11 @@ func (cl *Client) LoadBuilds(champsByID map[int]string, fallback func() ([]*mode
 		if !ok {
 			continue
 		}
-		jobs = append(jobs, job{key: kk, path: path, name: keyStr, label: keyStr + " · " + kk.lane})
+		label := keyStr + " · " + kk.lane
+		if isARAM {
+			label = keyStr + " · ARAM"
+		}
+		jobs = append(jobs, job{key: kk, path: path, name: keyStr, label: label})
 	}
 
 	sem := make(chan struct{}, max(1, buildWorkers))
@@ -850,13 +1109,17 @@ func (cl *Client) LoadBuilds(champsByID map[int]string, fallback func() ([]*mode
 		go func(j job) {
 			defer wg.Done()
 			defer func() { <-sem }()
-			bd, err := cl.buildPage(j.path, j.key.lane)
+			bd, _, hPatch, err := cl.buildPageWithOptions(j.path, j.key.lane, opts)
 
 			mu.Lock()
 			done++
 			n, tl := done, total
 			if err == nil {
-				out = append(out, buildFrom(j.key.cid, j.name, j.key.lane, patch, bd))
+				p := patch
+				if p == "" {
+					p = hPatch
+				}
+				out = append(out, buildFromOpts(j.key.cid, j.name, j.key.lane, p, bd, opts))
 			}
 			if cl.onProgress != nil {
 				cl.onProgress(n, tl, j.label)
@@ -876,20 +1139,231 @@ func (cl *Client) LoadBuilds(champsByID map[int]string, fallback func() ([]*mode
 		return out[i].Role < out[j].Role
 	})
 	if len(out) == 0 {
-		cl.fellBack = true
-		return fallback()
+		return handleErr(nil)
 	}
 	cl.fellBack = false
 	return out, nil
 }
 
+// ChampionTarget identifies a champion and optional role for targeted loading.
+type ChampionTarget struct {
+	ID   int
+	Key  string
+	Role model.Role
+}
+
+// LoadChampionBuilds loads builds for a single champion/role using only the
+// default tierlist and the target champion's active lane page(s).
+func (cl *Client) LoadChampionBuilds(champID int, champKey string, role model.Role, fallback func() ([]*model.ChampionBuilds, error)) ([]*model.ChampionBuilds, error) {
+	return cl.LoadChampionsBuildsWithOptions([]ChampionTarget{{ID: champID, Key: champKey, Role: role}}, cl.opts, fallback)
+}
+
+// LoadChampionsBuilds loads builds for one or more champions with a single
+// tierlist("") request plus only the needed build pages.
+func (cl *Client) LoadChampionsBuilds(targets []ChampionTarget, fallback func() ([]*model.ChampionBuilds, error)) ([]*model.ChampionBuilds, error) {
+	return cl.LoadChampionsBuildsWithOptions(targets, cl.opts, fallback)
+}
+
+// LoadChampionsBuildsWithOptions loads targeted LoL champion builds for a given
+// queue and Elo tier. Fallback fixtures are only used for default Ranked Emerald+.
+func (cl *Client) LoadChampionsBuildsWithOptions(targets []ChampionTarget, opts QueryOptions, fallback func() ([]*model.ChampionBuilds, error)) ([]*model.ChampionBuilds, error) {
+	if len(targets) == 0 {
+		return nil, fmt.Errorf("lolalytics: sin campeones solicitados")
+	}
+	if fallback == nil {
+		fallback = func() ([]*model.ChampionBuilds, error) {
+			return nil, fmt.Errorf("lolalytics: sin fuente alternativa")
+		}
+	}
+	handleErr := func(err error) ([]*model.ChampionBuilds, error) {
+		if opts.isDefault() {
+			cl.fellBack = true
+			return fallback()
+		}
+		cl.fellBack = false
+		return nil, noDataErr(opts, err)
+	}
+
+	isARAM := opts.Queue.Effective() == model.QueueARAM
+	minGames := minGamesFor(opts)
+
+	rows, paths, patch, err := cl.tierlistWithOptions("", opts)
+	if err != nil {
+		return handleErr(err)
+	}
+
+	type fetchJob struct {
+		cid  int
+		key  string
+		slug string
+		lane string
+	}
+	seen := map[string]bool{}
+	var jobs []fetchJob
+	addJob := func(cid int, key, slug, lane string) {
+		k := fmt.Sprintf("%d|%s", cid, lane)
+		if seen[k] {
+			return
+		}
+		seen[k] = true
+		jobs = append(jobs, fetchJob{cid: cid, key: key, slug: slug, lane: lane})
+	}
+
+	for _, t := range targets {
+		slug := paths[t.ID]
+		if slug == "" {
+			slug = slugFallback(t.Key)
+		}
+		if slug == "" {
+			continue
+		}
+		if isARAM {
+			addJob(t.ID, t.Key, slug, "aram")
+			continue
+		}
+		if lane := roleToLane(t.Role); lane != "" {
+			addJob(t.ID, t.Key, slug, lane)
+			continue
+		}
+		var matched []laneRow
+		for _, r := range rows {
+			if r.cid == t.ID && r.games >= minGames {
+				matched = append(matched, r)
+			}
+		}
+		sort.SliceStable(matched, func(i, j int) bool { return matched[i].games > matched[j].games })
+		if len(matched) == 0 {
+			addJob(t.ID, t.Key, slug, "")
+			continue
+		}
+		for _, r := range matched {
+			addJob(t.ID, t.Key, slug, r.lane)
+		}
+	}
+
+	var out []*model.ChampionBuilds
+	var lastErr error
+	for _, j := range jobs {
+		bd, _, hPatch, err := cl.buildPageWithOptions(j.slug, j.lane, opts)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		p := patch
+		if p == "" {
+			p = hPatch
+		}
+		out = append(out, buildFromOpts(j.cid, j.key, bd.lane, p, bd, opts))
+	}
+	sort.SliceStable(out, func(i, j int) bool {
+		if out[i].ChampionID != out[j].ChampionID {
+			return out[i].ChampionID < out[j].ChampionID
+		}
+		return out[i].Role < out[j].Role
+	})
+	if len(out) == 0 {
+		return handleErr(lastErr)
+	}
+	cl.fellBack = false
+	return out, nil
+}
+
+// LoadMatchupBuild fetches a champion-vs-enemy counter build from Lolalytics /vs/.
+// When enemyRole is empty on Ranked, it tries same-lane (vslane=lane) first and
+// retries without vslane if that request fails or has fewer than 30 games.
+func (cl *Client) LoadMatchupBuild(champID int, champKey string, role model.Role, enemyID int, enemyKey string, enemyRole model.Role, opts QueryOptions) (*model.ChampionBuilds, error) {
+	if opts.Queue.Effective() == model.QueueARAM {
+		return nil, fmt.Errorf("%s", i18n.Pick(
+			"las builds contra rival no aplican en ARAM",
+			"counter matchup builds are not available for ARAM",
+		))
+	}
+	rankedOpts := QueryOptions{Queue: model.QueueRanked, Tier: opts.Tier.Effective()}
+	_, paths, tierPatch, _ := cl.tierlistWithOptions("", rankedOpts)
+
+	champSlug := paths[champID]
+	if champSlug == "" {
+		champSlug = slugFallback(champKey)
+	}
+	enemySlug := paths[enemyID]
+	if enemySlug == "" {
+		enemySlug = slugFallback(enemyKey)
+	}
+	if champSlug == "" || enemySlug == "" {
+		return nil, fmt.Errorf("%s", i18n.Pick(
+			"no se pudieron resolver los nombres de campeón y rival",
+			"could not resolve champion and enemy slugs",
+		))
+	}
+
+	lane := roleToLane(role)
+	vsLane := roleToLane(enemyRole)
+
+	fetchVS := func(vl string) (*buildData, *model.MatchupContext, string, error) {
+		rawURL := matchupPageURL(cl.base, champSlug, enemySlug, lane, vl, rankedOpts.Tier)
+		body, err := cl.fetch(rawURL)
+		if err != nil {
+			return nil, nil, "", err
+		}
+		return parseBuildPage(body, champSlug+"/vs/"+enemySlug, lane)
+	}
+
+	var (
+		bd     *buildData
+		mc     *model.MatchupContext
+		hPatch string
+		err    error
+	)
+	if enemyRole == "" && lane != "" {
+		bd, mc, hPatch, err = fetchVS(lane)
+		if err != nil || bd == nil || bd.games < 30 {
+			if bd2, mc2, hp2, err2 := fetchVS(""); err2 == nil && bd2 != nil && (bd == nil || bd2.games > bd.games) {
+				bd, mc, hPatch, err = bd2, mc2, hp2, nil
+			}
+		}
+	} else {
+		bd, mc, hPatch, err = fetchVS(vsLane)
+	}
+	if err != nil || bd == nil {
+		return nil, noDataErr(rankedOpts, err)
+	}
+
+	patch := hPatch
+	if patch == "" {
+		patch = tierPatch
+	}
+	if mc == nil {
+		mc = &model.MatchupContext{}
+	}
+	if mc.EnemyID == 0 {
+		mc.EnemyID = enemyID
+	}
+	if mc.EnemyKey == "" {
+		mc.EnemyKey = enemyKey
+	}
+	if mc.EnemyRole == "" && enemyRole != "" {
+		mc.EnemyRole = enemyRole
+	}
+
+	cb := buildFromOpts(champID, champKey, bd.lane, patch, bd, rankedOpts)
+	cb.Matchup = mc
+	cl.fellBack = false
+	return cb, nil
+}
+
 // buildFrom arma el ChampionBuilds crudo con lo que trae la página.
 func buildFrom(cid int, keyStr, lane, patch string, bd *buildData) *model.ChampionBuilds {
+	return buildFromOpts(cid, keyStr, lane, patch, bd, QueryOptions{})
+}
+
+func buildFromOpts(cid int, keyStr, lane, patch string, bd *buildData, opts QueryOptions) *model.ChampionBuilds {
 	return &model.ChampionBuilds{
 		Game:        model.GameLoL,
 		ChampionID:  cid,
 		ChampionKey: keyStr,
 		Role:        laneToRole(lane),
+		Queue:       opts.Queue.Effective(),
+		Tier:        opts.Tier.Effective(),
 		Patch:       patch,
 		Source:      "lolalytics.com",
 		Total:       model.Stats{Games: bd.games, Wins: int(bd.wr / 100 * float64(bd.games))},

@@ -33,6 +33,8 @@ type lolPlanKey struct {
 	Mission lolbuild.InventoryState
 	// Source distingue lolalytics de u.gg para el mismo campeón/rol.
 	Source string
+	// EnemyKey separates counter-build routes (/vs/) from standard routes.
+	EnemyKey string
 	// Stats es una huella del CONTENIDO estadístico (stats por posición,
 	// core y botas), no solo del número de partidas. Sin ella, una
 	// recarga con el mismo total de partidas pero objetos distintos
@@ -50,14 +52,19 @@ func (s *Session) LolPlan(cb *model.CleanBuild, champKey string, role model.Role
 	if cb == nil || s.ItemCatalog == nil {
 		return nil
 	}
+	enemyKey := ""
+	if cb.Matchup != nil {
+		enemyKey = cb.Matchup.EnemyKey
+	}
 	key := lolPlanKey{
-		Champ:   champKey,
-		Role:    role,
-		Patch:   cb.Patch,
-		Mission: mission,
-		Source:  cb.Source,
-		Stats:   statsFingerprint(cb),
-		Catalog: catalogFingerprint(s.ItemCatalog),
+		Champ:    champKey,
+		Role:     role,
+		Patch:    cb.Patch,
+		Mission:  mission,
+		Source:   cb.Source,
+		EnemyKey: enemyKey,
+		Stats:    statsFingerprint(cb),
+		Catalog:  catalogFingerprint(s.ItemCatalog),
 	}
 	if s.lolPlans == nil {
 		s.lolPlans = map[lolPlanKey]*lolbuild.Plan{}

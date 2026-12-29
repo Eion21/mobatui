@@ -692,8 +692,13 @@ func TestRegresionDeadlockSigueIgual(t *testing.T) {
 	abrams := findChampion(t, s, "Abrams")
 	d := newDetailView(abrams, s)
 	d.width, d.height = 118, 60
-	if got := d.tabs(); len(got) != 4 {
-		t.Errorf("Deadlock debe seguir con 4 pestañas, tiene %d: %v", len(got), got)
+	if got := d.tabs(); len(got) != 5 {
+		t.Errorf("Deadlock debe tener 5 pestañas (incluyendo Comunidad), tiene %d: %v", len(got), got)
+	}
+	for _, tname := range d.tabs() {
+		if tname == "Ruta" || tname == "Alt." || tname == "Runas" || tname == "Route" || tname == "Runes" {
+			t.Errorf("Deadlock no debe mostrar pestaña de LoL %q", tname)
+		}
 	}
 	if !strings.Contains(stripANSIStr(d.View()), "Abrams") {
 		t.Error("la vista de Deadlock no muestra el héroe")

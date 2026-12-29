@@ -41,12 +41,9 @@ func TestUpdateMsgMuestraAviso(t *testing.T) {
 	if a.update.Version != "0.2.1" {
 		t.Errorf("versión = %q", a.update.Version)
 	}
-	footer := a.footer()
-	if !strings.Contains(footer, "Nueva versión") || !strings.Contains(footer, "0.2.1") {
-		t.Errorf("el footer no anuncia la versión:\n%s", footer)
-	}
-	if !strings.Contains(footer, "GitHub Releases") {
-		t.Errorf("el footer no menciona GitHub Releases:\n%s", footer)
+	footer := stripANSIStr(a.footer())
+	if !strings.Contains(footer, "↑ v0.2.1") || !strings.Contains(footer, "(v/V)") {
+		t.Errorf("el footer no anuncia la versión compacta:\n%s", footer)
 	}
 }
 
@@ -58,7 +55,7 @@ func TestUpdateMsgSinNovedadNoAvisa(t *testing.T) {
 	if a.update != nil {
 		t.Errorf("sin novedad no debía haber aviso: %+v", a.update)
 	}
-	if strings.Contains(a.footer(), "Nueva versión") {
+	if strings.Contains(stripANSIStr(a.footer()), "↑ v") {
 		t.Error("el footer no debía anunciar nada")
 	}
 }
@@ -133,8 +130,8 @@ func TestUpdateNotificacionUnica(t *testing.T) {
 		})
 		a = u.(App)
 	}
-	footer := a.footer()
-	if n := strings.Count(footer, "Nueva versión"); n != 1 {
+	footer := stripANSIStr(a.footer())
+	if n := strings.Count(footer, "↑ v0.2.1"); n != 1 {
 		t.Errorf("el aviso aparece %d veces, se esperaba 1:\n%s", n, footer)
 	}
 }
@@ -339,11 +336,11 @@ func TestAvisoSinURLOmiteAbrir(t *testing.T) {
 	a := updateApp(t, nil)
 	a.width, a.height = 120, 40
 	a.update = &UpdateInfo{Version: "0.2.1"} // URL vacía
-	footer := a.footer()
-	if strings.Contains(footer, "v abrir") {
-		t.Errorf("sin URL no debe ofrecerse abrir:\n%s", footer)
+	plain := stripANSIStr(a.footer())
+	if strings.Contains(plain, "(v/V)") || strings.Contains(plain, "v abrir") {
+		t.Errorf("sin URL no debe ofrecerse abrir:\n%s", plain)
 	}
-	if !strings.Contains(footer, "descartar") {
-		t.Errorf("debe ofrecerse descartar:\n%s", footer)
+	if !strings.Contains(plain, "↑ v0.2.1 (V)") {
+		t.Errorf("debe ofrecerse descartar con (V):\n%s", plain)
 	}
 }

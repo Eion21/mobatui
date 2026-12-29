@@ -193,3 +193,71 @@ func TestTreeNameI18n(t *testing.T) {
 		}
 	}
 }
+
+func TestQueueAndTierHelpers(t *testing.T) {
+	t.Cleanup(func() { i18n.Set(i18n.ES) })
+
+	for in, want := range map[string]Queue{
+		"ranked": QueueRanked,
+		"SR":     QueueRanked,
+		"aram":   QueueARAM,
+		"ha":     QueueARAM,
+	} {
+		got, ok := ParseQueue(in)
+		if !ok || got != want {
+			t.Errorf("ParseQueue(%q) = (%q, %v), want (%q, true)", in, got, ok, want)
+		}
+	}
+	if _, ok := ParseQueue("urf"); ok {
+		t.Error("expected unknown queue to fail")
+	}
+	if Queue("").Effective() != QueueRanked {
+		t.Errorf("empty queue effective = %q, want ranked", Queue("").Effective())
+	}
+	if QueueARAM.ShortLabel() != "ARAM" || QueueRanked.ShortLabel() != "SR" {
+		t.Errorf("unexpected queue short labels: %q / %q", QueueARAM.ShortLabel(), QueueRanked.ShortLabel())
+	}
+
+	for in, want := range map[string]Tier{
+		"all":          TierAll,
+		"todos":        TierAll,
+		"gold+":        TierGoldPlus,
+		"oro":          TierGoldPlus,
+		"plat+":        TierPlatinumPlus,
+		"platino":      TierPlatinumPlus,
+		"emerald_plus": TierEmeraldPlus,
+		"esmeralda+":   TierEmeraldPlus,
+		"dia+":         TierDiamondPlus,
+		"diamante":     TierDiamondPlus,
+		"master+":      TierMasterPlus,
+		"maestro":      TierMasterPlus,
+		"chall":        TierChallenger,
+		"retador":      TierChallenger,
+	} {
+		got, ok := ParseTier(in)
+		if !ok || got != want {
+			t.Errorf("ParseTier(%q) = (%q, %v), want (%q, true)", in, got, ok, want)
+		}
+	}
+	if _, ok := ParseTier("bronze"); ok {
+		t.Error("expected unsupported tier to fail")
+	}
+	if Tier("").Effective() != TierEmeraldPlus {
+		t.Errorf("empty tier effective = %q, want emerald_plus", Tier("").Effective())
+	}
+	if len(AllTiers) != 7 {
+		t.Fatalf("len(AllTiers) = %d, want 7", len(AllTiers))
+	}
+
+	i18n.Set(i18n.EN)
+	if TierDiamondPlus.Label() != "Diamond+" || TierDiamondPlus.ShortLabel() != "Dia+" {
+		t.Errorf("unexpected EN diamond labels: %q / %q", TierDiamondPlus.Label(), TierDiamondPlus.ShortLabel())
+	}
+	if TierAll.Label() != "All" || QueueRanked.Label() != "Ranked (SR)" {
+		t.Errorf("unexpected EN labels: %q / %q", TierAll.Label(), QueueRanked.Label())
+	}
+	i18n.Set(i18n.ES)
+	if TierDiamondPlus.Label() != "Diamante+" || TierAll.ShortLabel() != "Todos" {
+		t.Errorf("unexpected ES labels: %q / %q", TierDiamondPlus.Label(), TierAll.ShortLabel())
+	}
+}

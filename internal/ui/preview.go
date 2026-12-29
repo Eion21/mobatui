@@ -48,7 +48,7 @@ func (a App) listScreenView() string {
 	if previewW == 0 {
 		return a.list.View()
 	}
-	paneH := max(6, a.height-5)
+	paneH := max(6, a.height-6)
 	left := lipgloss.NewStyle().
 		Width(listW).
 		MaxWidth(listW).
@@ -79,8 +79,14 @@ func (a App) listPreviewView(width, maxH int) string {
 	if sel == nil {
 		return render([]string{stDim.Render(truncate(i18n.Pick("Sin coincidencias para el filtro actual.", "No matches for the current filter."), innerW))})
 	}
-	mainIdx := sel.MainRoleIdx()
-	b := sel.Build(mainIdx)
+	var b *model.CleanBuild
+	activeRole := a.list.RoleFilter()
+	if activeRole != "" {
+		b = sel.ByRole[activeRole]
+	}
+	if b == nil {
+		b = sel.Build(sel.MainRoleIdx())
+	}
 	if b == nil {
 		return render([]string{
 			stTitle.Render(truncate(sel.Name, innerW)),
@@ -168,10 +174,7 @@ func (a App) listPreviewView(width, maxH int) string {
 		}
 	}
 
-	ctaText := i18n.Pick("enter abrir build completa", "enter open full build")
-	if a.session.Game == model.GameLoL {
-		ctaText = i18n.Pick("enter abrir build, ruta y runas", "enter open full build, route & runes")
-	}
+	ctaText := i18n.Pick("enter abrir · ctrl+k acciones", "enter open · ctrl+k actions")
 	cta := stValue.Render(truncate(ctaText, innerW))
 
 	// Reserve space for a blank separator + CTA at the bottom when height allows.
@@ -205,8 +208,12 @@ func (a App) previewHeaderLines(sel *ChampEntry, b *model.CleanBuild, innerW int
 		}
 	}
 
+	name := sel.Name
+	if a.session != nil && a.cfg.IsFavorite(string(a.session.Game), sel.Key) {
+		name = "★ " + name
+	}
 	var lines []string
-	lines = append(lines, stTitle.Render(truncate(sel.Name, textW)))
+	lines = append(lines, stTitle.Render(truncate(name, textW)))
 	if sel.Title != "" {
 		lines = append(lines, stDim.Render(truncate(sel.Title, textW)))
 	}

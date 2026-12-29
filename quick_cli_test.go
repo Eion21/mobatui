@@ -33,6 +33,14 @@ func TestReorderArgs(t *testing.T) {
 			in:   []string{"dota", "pudge", "--unknown"},
 			want: []string{"--unknown", "dota", "pudge"},
 		},
+		{
+			in:   []string{"lol", "ahri", "mid", "--aram", "--tier", "diamond+", "--vs", "yasuo"},
+			want: []string{"--aram", "--tier", "diamond+", "--vs", "yasuo", "lol", "ahri", "mid"},
+		},
+		{
+			in:   []string{"deadlock", "builds", "abrams", "--limit", "5", "--search", "bruiser"},
+			want: []string{"--limit", "5", "--search", "bruiser", "deadlock", "builds", "abrams"},
+		},
 	}
 	for _, tc := range tests {
 		got := reorderArgs(tc.in)
@@ -130,6 +138,21 @@ func TestQuickCLIBinaryOffline(t *testing.T) {
 		{"lol", "ahri", "top", "--offline"},
 		{"--json", "--offline"},
 		{"lol", "ahri", "--json", "--tui", "--offline"},
+		{"lol", "ahri", "--aram", "--offline", "--lang", "en"},
+		{"lol", "ahri", "mid", "--aram", "--offline"},
+		{"lol", "ahri", "--tier", "diamond+", "--offline", "--lang", "en"},
+		{"lol", "ahri", "--tier", "bronze_fake", "--offline"},
+		{"lol", "ahri", "vs", "yasuo", "--aram", "--offline"},
+		{"lol", "ahri", "vs", "yasuo", "--vs", "zed", "--offline"},
+		{"deadlock", "abrams", "--aram", "--offline"},
+		{"deadlock", "abrams", "--tier", "gold+", "--offline"},
+		{"deadlock", "abrams", "vs", "bebop", "--offline"},
+		{"--vs", "yasuo", "--offline"},
+		{"lol", "live", "--offline", "--lang", "en"},
+		{"deadlock", "builds", "abrams", "--offline", "--lang", "en"},
+		{"deadlock", "leaderboard", "na", "--offline", "--lang", "en"},
+		{"deadlock", "leaderboard", "mars", "abrams", "--offline", "--lang", "en"},
+		{"deadlock", "player", "399289886", "--offline", "--lang", "en"},
 	} {
 		out, err := run(args...)
 		if err == nil {

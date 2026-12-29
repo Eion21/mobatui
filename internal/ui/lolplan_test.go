@@ -782,21 +782,31 @@ func TestAyudaDePestanasPorJuego(t *testing.T) {
 	}
 }
 
-// TestAyudaDeMisionSoloEnBot: la tecla M aparece en la ayuda solo donde
-// tiene efecto.
+// TestAyudaDeMisionSoloEnBot: la acción de misión BOT (tecla M) vive en
+// la paleta ctrl+k y aparece solo donde tiene efecto.
 func TestAyudaDeMisionSoloEnBot(t *testing.T) {
+	hasMission := func(a App) bool {
+		for _, act := range a.paletteActions() {
+			if act.ID == "toggle_mission" {
+				return true
+			}
+		}
+		return false
+	}
 	d := planDetailView(t, "kaisa", "Kai'Sa", 118, 60)
 	a := NewApp(Loader{})
 	a.screen = screenDetail
+	a.session = d.session
 	a.detail = d
-	if f := stripANSIStr(a.footer()); !strings.Contains(f, "misión") {
-		t.Errorf("BOT debe anunciar la tecla de misión: %s", f)
+	if !hasMission(a) {
+		t.Errorf("BOT debe ofrecer la acción de misión en la paleta")
 	}
 	// Un rol sin ranura de botas no la anuncia.
 	d2 := planDetailView(t, "ahri", "Ahri", 118, 60)
+	a.session = d2.session
 	a.detail = d2
-	if f := stripANSIStr(a.footer()); strings.Contains(f, "misión") {
-		t.Errorf("MID no debe anunciar la tecla de misión: %s", f)
+	if hasMission(a) {
+		t.Errorf("MID no debe ofrecer la acción de misión en la paleta")
 	}
 }
 
