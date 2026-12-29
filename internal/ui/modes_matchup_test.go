@@ -88,18 +88,18 @@ func TestARAMAndTierSwitchingPaletteClickAndCache(t *testing.T) {
 
 	// Click list-queue pill to return to Ranked (instant from cache!).
 	_ = app.View()
-	if z := zoneMgr.Get("list-queue"); !z.IsZero() {
-		callsBefore := loadCalls.Load()
-		m, _ = app.Update(tea.MouseMsg{X: z.StartX, Y: z.StartY, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
-		app = m.(App)
-		if app.session.Queue != model.QueueRanked {
-			t.Fatalf("expected instant switch back to Ranked, got %q", app.session.Queue)
-		}
-		if loadCalls.Load() != callsBefore {
-			t.Errorf("cached Ranked session should not reload")
-		}
-	} else {
+	if !waitZone("list-queue") {
 		t.Fatal("expected list-queue bubblezone to be registered")
+	}
+	z := zoneMgr.Get("list-queue")
+	callsBefore := loadCalls.Load()
+	m, _ = app.Update(tea.MouseMsg{X: z.StartX, Y: z.StartY, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	app = m.(App)
+	if app.session.Queue != model.QueueRanked {
+		t.Fatalf("expected instant switch back to Ranked, got %q", app.session.Queue)
+	}
+	if loadCalls.Load() != callsBefore {
+		t.Errorf("cached Ranked session should not reload")
 	}
 
 	// Switch to Diamond+ via ctrl+k palette.
@@ -126,14 +126,14 @@ func TestARAMAndTierSwitchingPaletteClickAndCache(t *testing.T) {
 
 	// Click list-tier pill to cycle Diamond+ -> Master+.
 	_ = app.View()
-	if z := zoneMgr.Get("list-tier"); !z.IsZero() {
-		m, cmd = app.Update(tea.MouseMsg{X: z.StartX, Y: z.StartY, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
-		app = m.(App)
-		if app.lolTier != model.TierMasterPlus || cmd == nil {
-			t.Fatalf("expected tier cycle to Master+, got tier=%q cmd=%v", app.lolTier, cmd)
-		}
-	} else {
+	if !waitZone("list-tier") {
 		t.Fatal("expected list-tier bubblezone to be registered")
+	}
+	z = zoneMgr.Get("list-tier")
+	m, cmd = app.Update(tea.MouseMsg{X: z.StartX, Y: z.StartY, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	app = m.(App)
+	if app.lolTier != model.TierMasterPlus || cmd == nil {
+		t.Fatalf("expected tier cycle to Master+, got tier=%q cmd=%v", app.lolTier, cmd)
 	}
 }
 

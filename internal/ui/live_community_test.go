@@ -258,10 +258,10 @@ func TestDeadlockLeaderboardAndPlayerProfileFlows(t *testing.T) {
 
 	// Click list-dl-lb pill to open leaderboard.
 	_ = app.View()
-	z := zoneMgr.Get("list-dl-lb")
-	if z.IsZero() {
+	if !waitZone("list-dl-lb") {
 		t.Fatal("expected list-dl-lb bubblezone")
 	}
+	z := zoneMgr.Get("list-dl-lb")
 	var cmd tea.Cmd
 	m, cmd = app.Update(tea.MouseMsg{X: z.StartX, Y: z.StartY, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
 	app = m.(App)
