@@ -23,16 +23,22 @@ Built in Go with [Bubble Tea](https://github.com/charmbracelet/bubbletea) and [L
 
 ## Screenshots
 
-### Build and items view (Deadlock)
-> Truecolor cards by phase (`EARLY`, `MID`, `LATE`), component upgrades (`↑`), estimated timing, soul cost, skill max order (`max 3 > 1 > 2 > 4`), and win-rate trends across patches.
+### Demo (`v0.3.0`)
+> Quick CLI lookup (`mobatui lol ahri`), live side-by-side preview panel, `ctrl+k` Command Palette, Ahri build cards, and adaptive 2-panel Runes.
 
-![Deadlock build and items view](docs/screenshots/deadlock-build.png)
+![MOBA TUI v0.3.0 terminal demo](docs/screenshots/demo.gif)
 
-### Game selector and hero list
+### Build, runes, and phase cards
 
-| Main menu and active monitor | Filterable list ranked by Wilson lower bound |
+| Deadlock (hybrid phase cards + `Community` tab) | League of Legends (7 tabs + adaptive 2-panel Runes) |
 | --- | --- |
-| ![Main menu and active monitor](docs/screenshots/game-select.png) | ![Filterable hero list ranked by Wilson score](docs/screenshots/hero-list.png) |
+| ![Deadlock build and items view](docs/screenshots/deadlock-build.png) | ![League of Legends build and adaptive Runes view](docs/screenshots/lol-build.png) |
+
+### Game selector and live-preview list
+
+| Main menu (`ctrl+k` actions & monitor) | Filterable list with role/mode/Elo pills & live preview |
+| --- | --- |
+| ![Main menu and active monitor](docs/screenshots/game-select.png) | ![Filterable hero list with live preview panel](docs/screenshots/hero-list.png) |
 
 ---
 
@@ -40,8 +46,8 @@ Built in Go with [Bubble Tea](https://github.com/charmbracelet/bubbletea) and [L
 
 - **Zero bloat:** Single static Go binary in your terminal — no background overlay suite, no Electron memory footprint, no ads or pop-ups.
 - **Statistical honesty:** Rankings use a Wilson lower bound and Beta-Binomial posterior evaluation. Every recommendation shows its source, patch, sample size, and confidence (*high / moderate / low*) — never presented as a "win probability".
-- **Adaptive truecolor visuals + live preview:** Item icons, rune trees, and portraits automatically adapt to your terminal width (text below 60 cols, 3-col icons from 60–99, 4-col from 100–117, 6-col from 118+). On terminals `>= 100` cols, the champion/hero list shows a live side-by-side build preview panel as you browse.
-- **Offline-first + live detection:** Disk cache with TTL, stale-if-error degradation, and bundled fixtures when offline. Optional match monitor (`m`) detects running games and identifies your live League of Legends champion via the local *Live Client Data API* (`127.0.0.1:2999`).
+- **Adaptive truecolor visuals + `ctrl+k` Command Palette:** Item icons, rune trees, and portraits automatically adapt to your terminal width, with a live side-by-side build preview (`>= 100` cols) and a fuzzy `ctrl+k` palette so every feature stays one keystroke away.
+- **Live Match HUD + offline-first cache:** Disk cache with TTL, stale-if-error degradation, and bundled fixtures when offline. In League of Legends, polls Riot's local *Live Client Data API* (`127.0.0.1:2999/liveclientdata/allgamedata`) to track owned vs next items, remaining gold, and enemy matchups.
 - **Bilingual (`en` / `es`):** Auto-detects your system locale, defaults to English, and pairs Data Dragon item/champion locales automatically.
 - **Update-aware without auto-updating:** `mobatui --version` prints version, commit, Go version, and platform. Startup checks GitHub Releases asynchronously and notifies if a newer version exists (disable with `-no-update-check` or `-offline`).
 
@@ -120,14 +126,15 @@ Cache is stored in your user cache directory (`~/.cache/mobatui` on Linux) and c
 ### Deadlock (via [deadlock-api.com](https://deadlock-api.com))
 - **Hybrid build generator:** Combines per-item statistics with a progression engine that respects upgrade chains, component consumption, and inventory limits.
 - **Phases and context:** Routes split into **EARLY / MID / LATE**, long-game extensions, and **situational** items grouped by role (anti-heal, physical/spirit defense, CC resistance, survivability, and extra damage).
-- **Real abilities:** Skill-up order mapped to the hero's actual keys (`signature1..4`), consolidating transformed forms into their 4 real slots.
-- **Meta and matchups:** Win-rate trends across patches, matchups, and synergies.
+- **Community builds (`Community` tab / `mobatui deadlock builds`):** Browse top-favorited player builds with search, sanitized category labels, and skill priorities, cached on demand with 429/502/503/504 resilience.
+- **Leaderboards & player profiles (`L` / `P`):** Regional and per-hero leaderboards (`na`, `eu`, `asia`, `sa`, `oce`) plus player lookup by SteamID3, `[U:1:...]`, SteamID64, or name search.
+- **Real abilities & matchups:** Skill-up order mapped to the hero's actual keys (`signature1..4`), win-rate trends across patches, matchups, and synergies.
 
 ### League of Legends (via [lolalytics.com](https://lolalytics.com))
-- **Everything in one place:** Item builds, rune pages (single-column below 90 cols, two panels from 90+), skill orders, and summoner spells.
-- **Wilson lower-bound ranking:** Prevents small samples with inflated win rates from outranking builds proven over tens of thousands of games.
-- **Purchase route & final inventory (`Route`):** Step-by-step purchase order with average timing, boots, explicit quest-slot inventory, and the exact reason when a sixth item is missing.
-- **Alternatives by role (`Alt.`):** Up to 12 distinct candidates grouped by category and balanced in rounds so no role is starved.
+- **ARAM, Elo tiers & Counter Matchups:** Switch between Ranked and Howling Abyss (`--aram`), filter Elo brackets (`all` through `challenger` via `--tier`), and load dedicated lane counter builds (`b` in TUI or `vs`/`--vs` in CLI) with diff vs standard.
+- **Live Match HUD (`L` / `mobatui lol live`):** Reads Riot's local *Live Client Data API* (`127.0.0.1:2999/liveclientdata/allgamedata`) to show owned vs next item, remaining gold after subtracting owned components, enemy team KDA/matchup WR, and a compact strip inside the matching champion view.
+- **Everything in one place:** Item builds, adaptive rune pages (single-column below 90 cols, two panels from 90+), purchase route (`Route`), role-balanced alternatives (`Alt.`), skill orders, and summoner spells — all ranked by Wilson lower bound.
+- **Workflow & exports:** Persistent favorites (`*`/`f`/`ctrl+f`), lane role filter (`0`-`5`/`[` `]`), side-by-side comparison (`=`/`c`/`compare`), reverse item lookup (`:`/`w`/`item`), official Item Set JSON export (`--itemset`, map 11/12), Markdown/clipboard copy (`--md`/`y`), and shell completions.
 
 ---
 
