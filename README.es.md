@@ -23,16 +23,22 @@ Desarrollada en Go con [Bubble Tea](https://github.com/charmbracelet/bubbletea) 
 
 ## Capturas de pantalla
 
-### Vista de build e ítems (Deadlock)
-> Tarjetas en truecolor por fase (`EARLY`, `MID`, `LATE`), evolución de componentes (`↑`), minuto estimado, costo en almas, orden de habilidades (`max 3 > 1 > 2 > 4`) y tendencia de win rate por parche.
+### Demo (`v0.3.0`)
+> Consulta rápida por CLI (`mobatui lol ahri`), vista previa lateral en vivo, paleta de comandos `ctrl+k`, build de Ahri y runas adaptables en 2 paneles.
 
-![Vista de build e ítems en Deadlock](docs/screenshots/deadlock-build.png)
+![Demo en terminal de MOBA TUI v0.3.0](docs/screenshots/demo.gif)
 
-### Selector de juego y lista de héroes
+### Builds, runas y tarjetas por fase
 
-| Menú principal y monitor activo | Lista filtrable ordenada por Wilson Score |
+| Deadlock (tarjetas híbridas por fase + pestaña `Community`) | League of Legends (7 pestañas + runas en 2 paneles) |
 | --- | --- |
-| ![Menú principal y monitor activo](docs/screenshots/game-select.png) | ![Lista filtrable ordenada por Wilson Score](docs/screenshots/hero-list.png) |
+| ![Vista de build e ítems en Deadlock](docs/screenshots/deadlock-build.png) | ![Vista de build y runas adaptables en League of Legends](docs/screenshots/lol-build.png) |
+
+### Selector de juego y lista con vista previa en vivo
+
+| Menú principal (acciones `ctrl+k` y monitor) | Lista filtrable con píldoras de rol/modo/Elo y vista previa |
+| --- | --- |
+| ![Menú principal y monitor activo](docs/screenshots/game-select.png) | ![Lista filtrable con panel de vista previa en vivo](docs/screenshots/hero-list.png) |
 
 ---
 
@@ -40,8 +46,8 @@ Desarrollada en Go con [Bubble Tea](https://github.com/charmbracelet/bubbletea) 
 
 - **Cero bloat:** Un único binario estático en Go en tu terminal — sin suites en segundo plano, sin el consumo de Electron, sin anuncios ni ventanas emergentes.
 - **Honestidad estadística:** Los rankings usan la cota inferior de Wilson y evaluación posterior Beta-Binomial. Cada recomendación muestra fuente, parche, tamaño de muestra y confianza (*alta / moderada / baja*) — nunca presentada como «probabilidad de ganar».
-- **Arte truecolor adaptable + vista previa en vivo:** Iconos de ítems, árboles de runas y retratos que se ajustan automáticamente al ancho del terminal (texto bajo 60 columnas, 3 cols entre 60–99, 4 cols entre 100–117 y 6 cols desde 118+). En terminales `>= 100` columnas, la lista de campeones/héroes muestra a la derecha una vista previa en vivo de la build seleccionada.
-- **Offline-first + detección en partida:** Caché en disco con TTL, degradación controlada (stale-if-error) y fixtures incluidos. El monitor opcional (`m`) detecta si el juego está abierto y, en League of Legends, identifica tu campeón en tiempo real vía *Live Client Data API* (`127.0.0.1:2999`).
+- **Arte truecolor adaptable + paleta `ctrl+k`:** Iconos de ítems, árboles de runas y retratos que se ajustan al ancho del terminal, con vista previa lateral en vivo (`>= 100` columnas) y paleta difusa `ctrl+k` para acceder a cada función al instante.
+- **HUD en vivo + caché offline-first:** Caché en disco con TTL, degradación controlada (stale-if-error) y fixtures incluidos. En League of Legends consulta la *Live Client Data API* local de Riot (`127.0.0.1:2999/liveclientdata/allgamedata`) para seguir ítems comprados vs siguiente, oro restante y matchups rivales.
 - **Bilingüe (`en` / `es`):** Detecta el idioma del sistema, usa inglés por defecto si no coincide y empareja automáticamente el `locale` de Data Dragon.
 - **Aviso de versión sin autoactualizarse:** `mobatui --version` muestra versión, commit, Go y plataforma. Al arrancar consulta GitHub Releases en segundo plano y avisa si hay una versión nueva (se desactiva con `-no-update-check` o `-offline`).
 
@@ -120,14 +126,15 @@ La caché se guarda en el directorio de caché del usuario (`~/.cache/mobatui` e
 ### Deadlock (vía [deadlock-api.com](https://deadlock-api.com))
 - **Generador híbrido de builds:** Combina estadística por ítem con un motor de progresión que respeta cadenas de mejora, consumo de componentes y límites de inventario.
 - **Fases y contexto:** Rutas divididas en **EARLY / MID / LATE**, extensiones para partidas largas e ítems **situacionales** agrupados por función (anticuración, defensa física/espiritual, resistencia a CC, supervivencia y daño extra).
-- **Habilidades reales:** Orden de subida mapeado a las teclas reales del héroe (`signature1..4`), consolidando formas transformadas en sus 4 ranuras reales.
-- **Meta y enfrentamientos:** Tendencia de win rate entre parches, matchups y sinergias.
+- **Builds comunitarias (pestaña `Comunidad` / `mobatui deadlock builds`):** Explora las builds más votadas con búsqueda, categorías saneadas y prioridad de habilidades, con caché bajo demanda y resiliencia ante `429`/`502`/`503`/`504`.
+- **Leaderboards y perfiles (`L` / `P`):** Rankings regionales y por héroe (`na`, `eu`, `asia`, `sa`, `oce`) y consulta de jugador por SteamID3, `[U:1:...]`, SteamID64 o búsqueda por nombre.
+- **Habilidades reales y meta:** Orden de subida mapeado a las teclas reales (`signature1..4`), tendencia de win rate entre parches, matchups y sinergias.
 
 ### League of Legends (vía [lolalytics.com](https://lolalytics.com))
-- **Todo en un lugar:** Builds de objetos, páginas de runas (una columna bajo 90 cols, dos paneles desde 90+), orden de habilidades y hechizos de invocador.
-- **Ranking por cota inferior de Wilson:** Evita que muestras pequeñas con win rates inflados superen a builds probadas en decenas de miles de partidas.
-- **Ruta de compra e inventario final (`Ruta`):** Orden de compras con minuto estimado, botas, inventario con ranura de misión explícita y motivo cuando falta el sexto objeto.
-- **Alternativas por función (`Alt.`):** Hasta 12 candidatos distintos agrupados en categorías, repartidos por rondas para que ninguna quede desatendida.
+- **ARAM, rangos de Elo y builds counter:** Cambia entre Ranked y Howling Abyss (`--aram`), filtra Elo (`all` hasta `challenger` con `--tier`) y carga builds dedicadas contra un rival (`b` en TUI o `vs`/`--vs` en CLI) con diff frente a la build estándar.
+- **HUD en vivo (`L` / `mobatui lol live`):** Consulta la *Live Client Data API* local de Riot (`127.0.0.1:2999/liveclientdata/allgamedata`) para ver ítems comprados vs siguiente, oro restante descontando componentes, KDA/matchup del equipo rival y barra compacta dentro de la vista del campeón.
+- **Todo en un lugar:** Builds de objetos, páginas de runas adaptables (una columna bajo 90 cols, dos paneles desde 90+), ruta de compra (`Ruta`), alternativas por función (`Alt.`), orden de habilidades y hechizos de invocador — todo ordenado por cota inferior de Wilson.
+- **Flujo de trabajo y exportación:** Favoritos persistentes (`*`/`f`/`ctrl+f`), filtro de carril (`0`-`5`/`[` `]`), comparación lado a lado (`=`/`c`/`compare`), búsqueda inversa de ítems (`:`/`w`/`item`), exportación oficial de Item Set JSON (`--itemset`, mapa 11/12), Markdown/portapapeles (`--md`/`y`) y autocompletado para shell.
 
 ---
 
